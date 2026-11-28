@@ -32,4 +32,6 @@ def is_tmdb_url(value: object) -> bool:
 
 def safe_tmdb_url(value: object) -> str | None:
     """The address to render as a link, or ``None``."""
-    return value if is_tmdb_url(value) else None
+    if isinstance(value, str) and is_tmdb_url(value):
+        return value
+    return None
