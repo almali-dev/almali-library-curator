@@ -135,14 +135,15 @@ img, svg { max-width: 100%; }
    neutral placeholder of exactly the same size when the item has none, so
    the page never shows a broken image and never jumps while it loads. The
    image itself is served by the app, never by Plex (S2).
-   #153: 128x192 from 480 px (the owner's "Mitjana" choice), and 64x96 below
-   so the title and the reason still fit beside it at 320 px. */
+   #153: 64x96 below 480 px so the title and the reason still fit beside it
+   at 320 px. #175: 160x240 from 480 px ("una mica mes gran" than #153's
+   128x192); the 240x360 transcoded poster still covers it at 1.5x. */
 .candidate-line { display: flex; gap: var(--space-3); align-items: flex-start; }
 .candidate-line-text { flex: 1 1 auto; min-width: 0; }
 .poster { display: block; flex: 0 0 auto; width: 64px; height: 96px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--elevated); object-fit: cover; }
 .poster--none { display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .poster--none .icon { width: 24px; height: 24px; }
-@media (min-width: 480px) { .poster { width: 128px; height: 192px; } }
+@media (min-width: 480px) { .poster { width: 160px; height: 240px; } }
 /* #153: the card's IMDb link. It reads as a quiet secondary control, and its
    own words plus its accessible name say where it goes; the title beside it
    is what the owner reads first. It keeps the 44 px touch target of every
