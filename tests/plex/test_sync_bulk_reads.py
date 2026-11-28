@@ -78,11 +78,23 @@ def test_a_show_section_is_read_with_a_handful_of_requests(server, conn):
 
     # The old sync asked Plex once per series and once per season: 25
     # requests for this library. The section reads answer the same rows.
-    assert len(server.requests) <= 10
-    assert not any(
-        record["path"].startswith("/library/metadata/") for record in server.requests
-    )
+    # #162 follow-up: the only per-item reads are the scores a movie's or a
+    # series' listing does not carry, one metadata read per item, never a
+    # season or an episode, and none at all on the next sync.
+    metadata = [record for record in server.requests
+                if record["path"].startswith("/library/metadata/")]
+    top_level = conn.execute(
+        "SELECT COUNT(*) FROM media_items WHERE item_type IN ('movie', 'series')"
+        " AND (imdb_rating IS NULL OR rt_critic IS NULL)").fetchone()[0]
+    assert all(record["path"].count("/") == 3 for record in metadata)
+    assert len(metadata) == top_level
+    assert len(server.requests) - len(metadata) <= 10
     assert (summary.media_items, summary.episodes) == (22, 30)
+
+    before = len(server.requests)
+    PlexSync(build_client(server), conn).run()
+    assert not any(record["path"].startswith("/library/metadata/")
+                   for record in server.requests[before:])
 
 
 def test_the_seasons_and_the_episodes_are_read_from_the_section(server, conn):

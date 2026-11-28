@@ -11,7 +11,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 
 # Full reports are bounded; lightweight run metadata remains available to the
 # scheduler. The newest successful display survives even a long failure streak.
@@ -572,6 +572,11 @@ MIGRATIONS: tuple[str, ...] = (
     ALTER TABLE removal_requests ADD COLUMN version_media_id INTEGER;
     ALTER TABLE removal_requests ADD COLUMN version_file_path TEXT;
     ALTER TABLE removal_events ADD COLUMN version_label TEXT;
+    """,
+    # 022 — #162 follow-up: when the sync last read an item's own metadata
+    # for the scores its library listing does not carry. NULL means never.
+    """
+    ALTER TABLE media_items ADD COLUMN scores_read_at TEXT;
     """,
 )
 
