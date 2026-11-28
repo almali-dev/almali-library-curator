@@ -88,8 +88,8 @@ IMDB_RATING_IMAGE = "imdb://image.rating"
 #: one sync reads at most this many items, so a scan never asks Plex for the
 #: whole library at once.
 SCORES_REFRESH_DAYS = 30
-MAX_SCORE_READS_PER_SYNC = 500
-RT_CRITIC_IMAGES = ("rottentomatoes://image.rating.ripe", "rottentomatoes://image.rating.rotten")
+MAX_SCORE_READS_PER_SYNC = 3000
+TMDB_RATING_IMAGE = "themoviedb://image.rating"
 
 
 def _older_than(stamp: str, days: int) -> bool:
@@ -103,22 +103,22 @@ def _older_than(stamp: str, days: int) -> bool:
     return datetime.now(tz=timezone.utc) - when > timedelta(days=days)
 
 
-def plex_scores(item: PlexMetadata) -> tuple[float | None, int | None]:
-    """The IMDb score and the Tomatometer Plex sent for an item (#162).
+def plex_scores(item: PlexMetadata) -> tuple[float | None, float | None]:
+    """The IMDb score and the TMDB score Plex sent for an item (#162).
 
     The ``Rating`` entries of the new agents are read first; the
     ``ratingImage``/``audienceRatingImage`` attributes name the source of
     ``rating``/``audienceRating`` otherwise. Any other source is ignored:
-    a number is never taken for IMDb or Rotten Tomatoes on a guess.
+    a number is never taken for IMDb or TMDB on a guess.
     """
     pairs = [(entry.image, entry.value) for entry in item.Rating]
     pairs += [(item.ratingImage, item.rating), (item.audienceRatingImage, item.audienceRating)]
     imdb = next((value for image, value in pairs
                  if image == IMDB_RATING_IMAGE and value is not None), None)
-    critic = next((value for image, value in pairs
-                   if image in RT_CRITIC_IMAGES and value is not None), None)
+    tmdb = next((value for image, value in pairs
+                 if image == TMDB_RATING_IMAGE and value is not None), None)
     return (round(float(imdb), 1) if imdb is not None else None,
-            round(float(critic) * 10) if critic is not None else None)
+            round(float(tmdb), 1) if tmdb is not None else None)
 
 
 def plex_rating(item: PlexMetadata, rating_source: str) -> tuple[float | None, str | None]:
@@ -841,7 +841,7 @@ class PlexSync:
         parent_key: str | None = None,
     ) -> dict[str, object]:
         rating, rating_source = plex_rating(item, self.rating_source)
-        imdb_rating, rt_critic = plex_scores(item)
+        imdb_rating, tmdb_rating = plex_scores(item)
         return {
             # The library is resolved when the page is written, once the
             # section keys of this run are stored.
@@ -864,9 +864,9 @@ class PlexSync:
             "file_size_bytes": item.file_size,
             # #139: the poster of the item, exactly as the server sent it.
             "thumb": item.thumb,
-            # #162: the scores Plex sent, by source.
+            # #162: the IMDb and TMDB scores Plex sent.
             "imdb_rating": imdb_rating,
-            "rt_critic": rt_critic,
+            "tmdb_rating": tmdb_rating,
             "scores_read_at": None,
             "updated_at": now_iso(),
             "_library_key": library_key,
@@ -881,22 +881,22 @@ class PlexSync:
         earlier read are kept, so a rescan never erases them. A read Plex
         cannot answer keeps the stored scores and is retried next scan.
         """
-        if row["imdb_rating"] is not None and row["rt_critic"] is not None:
+        if row["imdb_rating"] is not None and row["tmdb_rating"] is not None:
             return row
         if self._stored_scores is None:
             self._stored_scores = {
-                stored["plex_rating_key"]: (stored["imdb_rating"], stored["rt_critic"],
+                stored["plex_rating_key"]: (stored["imdb_rating"], stored["tmdb_rating"],
                                             stored["scores_read_at"])
                 for stored in self.conn.execute(
-                    "SELECT plex_rating_key, imdb_rating, rt_critic, scores_read_at"
+                    "SELECT plex_rating_key, imdb_rating, tmdb_rating, scores_read_at"
                     " FROM media_items WHERE item_type IN ('movie', 'series')")
             }
-        imdb, critic, read_at = self._stored_scores.get(item.ratingKey, (None, None, None))
+        imdb, tmdb, read_at = self._stored_scores.get(item.ratingKey, (None, None, None))
         due = read_at is None or _older_than(read_at, SCORES_REFRESH_DAYS)
         if due and self._score_reads < MAX_SCORE_READS_PER_SYNC:
             self._score_reads += 1
             try:
-                imdb, critic = plex_scores(self.client.metadata(item.ratingKey))
+                imdb, tmdb = plex_scores(self.client.metadata(item.ratingKey))
                 read_at = now_iso()
             except PlexError as error:
                 logger.warning("plex_item_scores_unavailable",
@@ -904,8 +904,8 @@ class PlexSync:
                                       "error": type(error).__name__})
         if row["imdb_rating"] is None:
             row["imdb_rating"] = imdb
-        if row["rt_critic"] is None:
-            row["rt_critic"] = critic
+        if row["tmdb_rating"] is None:
+            row["tmdb_rating"] = tmdb
         row["scores_read_at"] = read_at
         return row
 

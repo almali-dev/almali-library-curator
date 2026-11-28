@@ -2,7 +2,8 @@
 item itself.
 
 Owner, after a fresh scan on 0.53.0: the movie card showed "IMDb 7.3" but no
-Tomatometer, and the series showed no score at all. A library listing only
+second score, and the series showed no score at all. The owner then chose
+IMDb and TMDB, without Rotten Tomatoes. A library listing only
 carries the score of that library's "Ratings Source" (IMDb for the movies,
 The Movie Database for the series), while the item's own metadata carries
 every source as ``Rating`` entries. The sync reads an item's metadata once
@@ -30,7 +31,7 @@ EVERY_SOURCE = [
 
 def scores(conn, key):
     row = conn.execute(
-        "SELECT imdb_rating, rt_critic FROM media_items WHERE plex_rating_key = ?", (key,)
+        "SELECT imdb_rating, tmdb_rating FROM media_items WHERE plex_rating_key = ?", (key,)
     ).fetchone()
     return tuple(row)
 
@@ -81,10 +82,10 @@ def sync(db, dataset):
 def test_a_missing_score_is_read_from_the_item_and_the_listing_still_wins(db, dataset):
     reads = sync(db, dataset)
 
-    # The listing's own IMDb score stays; the item adds the Tomatometer.
-    assert scores(db, "100") == (7.3, 84)
-    assert scores(db, "200") == (7.3, None)
-    assert scores(db, "101") == (7.4, 84)
+    # The listing's own scores stay; the item adds what the listing lacks.
+    assert scores(db, "100") == (7.3, 7.9)
+    assert scores(db, "200") == (7.3, 7.1)
+    assert scores(db, "101") == (7.4, 7.9)
     assert reads == ["/library/metadata/100", "/library/metadata/200"]
 
 
@@ -94,8 +95,8 @@ def test_the_item_is_not_read_again_on_the_next_scan(db, dataset):
     reads = sync(db, dataset)
 
     assert reads == []
-    assert scores(db, "100") == (7.3, 84)
-    assert scores(db, "200") == (7.3, None)
+    assert scores(db, "100") == (7.3, 7.9)
+    assert scores(db, "200") == (7.3, 7.1)
 
 
 def test_the_item_is_read_again_after_thirty_days(db, dataset):
@@ -104,12 +105,12 @@ def test_the_item_is_read_again_after_thirty_days(db, dataset):
     db.execute("UPDATE media_items SET scores_read_at = ? WHERE plex_rating_key = '100'", (old,))
     db.commit()
     dataset.metadata["100"] = movie("100", "The Conjuring 2", Rating=[
-        {"image": "rottentomatoes://image.rating.ripe", "value": 8.0, "type": "critic"}])
+        {"image": "themoviedb://image.rating", "value": 8.0, "type": "audience"}])
 
     reads = sync(db, dataset)
 
     assert reads == ["/library/metadata/100"]
-    assert scores(db, "100") == (7.3, 80)
+    assert scores(db, "100") == (7.3, 8.0)
 
 
 def test_an_item_plex_cannot_answer_keeps_what_the_listing_gave(db, dataset):
@@ -118,4 +119,4 @@ def test_an_item_plex_cannot_answer_keeps_what_the_listing_gave(db, dataset):
     sync(db, dataset)
 
     assert scores(db, "100") == (7.3, None)
-    assert scores(db, "200") == (7.3, None)
+    assert scores(db, "200") == (7.3, 7.1)

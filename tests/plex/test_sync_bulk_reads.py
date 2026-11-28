@@ -85,7 +85,7 @@ def test_a_show_section_is_read_with_a_handful_of_requests(server, conn):
                 if record["path"].startswith("/library/metadata/")]
     top_level = conn.execute(
         "SELECT COUNT(*) FROM media_items WHERE item_type IN ('movie', 'series')"
-        " AND (imdb_rating IS NULL OR rt_critic IS NULL)").fetchone()[0]
+        " AND (imdb_rating IS NULL OR tmdb_rating IS NULL)").fetchone()[0]
     assert all(record["path"].count("/") == 3 for record in metadata)
     assert len(metadata) == top_level
     assert len(server.requests) - len(metadata) <= 10

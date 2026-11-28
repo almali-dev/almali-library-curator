@@ -72,12 +72,12 @@ every result shown in place with its reason, size, disk and rating.
   search for the item's own title and year, so a movie or a series can be
   checked before it is marked. A seasons row searches its series. The link
   opens in a new tab, and the CSV export keeps its published columns (#153).
-  The yellow IMDb button carries the IMDb score, and a red Rotten Tomatoes
-  button (a search for the title) carries the Tomatometer (#162). Both scores
-  come only from what Plex sends, so they appear when a library's **Ratings
-  Source** in Plex provides them (Plex → library → Edit → Advanced). Rotten
-  Tomatoes gives the Tomatometer; IMDb gives the IMDb score. They fill on the
-  next scan.
+  The yellow IMDb button carries the IMDb score, and a dark TMDB button (a
+  search for the title on The Movie Database) carries the TMDB score (#162).
+  Both scores come only from what Plex sends: the library listing, or the
+  item's own metadata when the listing lacks a score. Plex rates series with
+  TMDB and offers no other source for them, so a series often has only the
+  TMDB score. They fill on the next scans.
 - **Safe by default**: a fresh install runs in dry-run mode and only reports
   what would happen; a global kill switch stops every deletion at once. Every
   Library tab says which of the two is active. The actions that arm a deletion
