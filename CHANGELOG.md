@@ -9,6 +9,10 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-11-28
+
+Upgrade notes: schema migration 023 adds the TMDB score and search to the stored rows and clears when each item was last read, so the next scan reads every item once more for its IMDb and TMDB scores (up to 3,000 items per scan).
+
 ### Changed
 
 - The cards show IMDb and TMDB, and no longer Rotten Tomatoes (#162). The
