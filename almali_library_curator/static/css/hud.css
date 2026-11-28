@@ -154,9 +154,9 @@ img, svg { max-width: 100%; }
 .score-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; text-decoration: none; cursor: pointer; }
 .score-badge { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border-radius: 4px; font: 700 0.75rem/1 var(--font-ui); transition: filter 120ms ease, transform 120ms ease; }
 .score-link--imdb .score-badge { background: #f5c518; color: #000; border: 0; }
-.score-link--rt .score-badge { background: #fa320a; color: #fff; border: 0; }
+.score-link--tmdb .score-badge { background: #0d253f; color: #90cea1; border: 0; }
 .score-badge .imdb-logo { display: block; width: 32px; height: 16px; }
-.score-badge .rt-logo { display: block; width: 16px; height: 16px; }
+.score-badge .tmdb-logo { display: block; width: 36px; height: 16px; }
 .score-link:hover .score-badge { filter: brightness(1.12); transform: translateY(-1px); }
 .score-link:focus-visible { outline: none; }
 .score-link:focus-visible .score-badge { outline: 2px solid var(--cyan); outline-offset: 2px; }

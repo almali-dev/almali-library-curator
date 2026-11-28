@@ -16,7 +16,7 @@ from almali_library_curator.detection.models import Unit
 from almali_library_curator.i18n import DEFAULT_LOCALE, translate
 from almali_library_curator.imdb import imdb_url
 from almali_library_curator.lifecycle.versions import suggest_kept_version
-from almali_library_curator.rottentomatoes import rt_url
+from almali_library_curator.tmdb_links import tmdb_url
 from almali_library_curator.lifecycle import LifecycleEngine
 from almali_library_curator.lifecycle.deletion import shared_use_for_scope
 from almali_library_curator.lifecycle.engine import cancel_reason_text
@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 # failure parameters they are screen-only, never a published CSV column.
 # #153: the IMDb address is screen-only too, for the same reason.
 _SCREEN_ONLY_EVENT_FIELDS = frozenset({'error_params', 'media_item_id', 'thumb', 'imdb_url',
-                                       'imdb_rating', 'rt_critic', 'rt_url'})
+                                       'imdb_rating', 'tmdb_rating', 'tmdb_url'})
 EVENT_COLUMNS = tuple(
     field.name for field in fields(EventView) if field.name not in _SCREEN_ONLY_EVENT_FIELDS)
 # ``reason_parts`` renders the stored reason per screen and ``media_item_id``
@@ -292,7 +292,7 @@ def _item(row):
         return None
 
 
-def _fill_rt_urls(conn, rows) -> None:
+def _fill_tmdb_urls(conn, rows) -> None:
     """#162: the Rotten Tomatoes search for rows published without one.
 
     A scan before 0.50 published rows with no address, and the upgrade does
@@ -301,15 +301,15 @@ def _fill_rt_urls(conn, rows) -> None:
     A stored address, even one that is not ours, is left as it is.
     """
     missing = {row['media_item_id'] for row in rows
-               if row.get('rt_url') is None and row.get('media_item_id') is not None}
+               if row.get('tmdb_url') is None and row.get('media_item_id') is not None}
     if not missing:
         return
     titles = dict(conn.execute(
         'SELECT id, title FROM media_items WHERE id IN (SELECT value FROM json_each(?))',
         (json.dumps(sorted(missing)),)).fetchall())
     for row in rows:
-        if row.get('rt_url') is None and row.get('media_item_id') in titles:
-            row['rt_url'] = rt_url(titles[row['media_item_id']])
+        if row.get('tmdb_url') is None and row.get('media_item_id') in titles:
+            row['tmdb_url'] = tmdb_url(titles[row['media_item_id']])
 
 
 def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
@@ -327,7 +327,7 @@ def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
     rows = scan_rows.page_rows(conn, kind, category=category, limit=size,
                                offset=(number - 1) * size, settings=settings,
                                sort=chosen, scope=scope)
-    _fill_rt_urls(conn, rows)
+    _fill_tmdb_urls(conn, rows)
     items = tuple(item for item in (_item(row) for row in rows) if item is not None)
     return ItemsView(items, scan_rows.category_counts(conn, kind, settings=settings,
                                                       scope=scope),
@@ -372,7 +372,7 @@ def protected_view(conn, settings=None, facts=None, *, page=1,
 _LEAVING_ROW_COLUMNS = (
     "mi.title AS title, mi.year, mi.imdb_id, mi.added_at, mi.rating,"
     " mi.last_played_at, mi.thumb, mi.plex_rating_key, mi.file_path,"
-    " mi.file_size_bytes, mi.disk, mi.plex_present, mi.imdb_rating, mi.rt_critic"
+    " mi.file_size_bytes, mi.disk, mi.plex_present, mi.imdb_rating, mi.tmdb_rating"
 )
 _LEAVING_SELECT = (
     f"SELECT rr.*, c.facts AS scope_facts, {_LEAVING_ROW_COLUMNS}"
@@ -480,8 +480,8 @@ def _leaving_item(conn, request, clock, locale, *, item, episodes):
                                  if item else None),
                        # #162: the scores Plex sent and the Rotten Tomatoes search.
                        imdb_rating=item['imdb_rating'] if item else None,
-                       rt_critic=item['rt_critic'] if item else None,
-                       rt_url=rt_url(item['title']) if item else None)
+                       tmdb_rating=item['tmdb_rating'] if item else None,
+                       tmdb_url=tmdb_url(item['title']) if item else None)
 
 
 def _unreadable(row):
@@ -696,7 +696,7 @@ def _event_view(conn, row, locale):
     # it, from the item the sync stored. Only the History card carries it.
     values['media_item_id'] = row['media_item_id']
     item = None if row['media_item_id'] is None else conn.execute(
-        'SELECT title, year, imdb_id, thumb, imdb_rating, rt_critic FROM media_items WHERE id = ?',
+        'SELECT title, year, imdb_id, thumb, imdb_rating, tmdb_rating FROM media_items WHERE id = ?',
         (row['media_item_id'],)).fetchone()
     values['thumb'] = item['thumb'] if item is not None else None
     # #153: the IMDb address of the item, or of the title the event stored
@@ -708,8 +708,8 @@ def _event_view(conn, row, locale):
     # #162: the scores of the item, and the Rotten Tomatoes search for its
     # title (or the event's stored title when the item is gone).
     values['imdb_rating'] = item['imdb_rating'] if item is not None else None
-    values['rt_critic'] = item['rt_critic'] if item is not None else None
-    values['rt_url'] = rt_url((item['title'] if item is not None else None) or values['title'])
+    values['tmdb_rating'] = item['tmdb_rating'] if item is not None else None
+    values['tmdb_url'] = tmdb_url((item['title'] if item is not None else None) or values['title'])
     return EventView(**values)
 
 
@@ -1262,7 +1262,7 @@ _EXTERNAL_KEY = (
 
 _DUPLICATE_ITEM_COLUMNS = (
     "mi.id, mi.title, mi.item_type, mi.library_id, mi.file_size_bytes, mi.thumb,"
-    " mi.year, mi.imdb_id, mi.imdb_rating, mi.rt_critic,"
+    " mi.year, mi.imdb_id, mi.imdb_rating, mi.tmdb_rating,"
     f" l.title AS library_title, {_EXTERNAL_KEY} AS match_key"
 )
 
@@ -1386,13 +1386,13 @@ def _item_copies(item, versions, protected_libraries, kept) -> tuple[DuplicateCo
 
 
 def _duplicate_group(title, item_type, copies, *, media_item_id=0, thumb=None,
-                     imdb_url=None, imdb_rating=None, rt_critic=None,
-                     rt_url=None) -> DuplicateGroup:
+                     imdb_url=None, imdb_rating=None, tmdb_rating=None,
+                     tmdb_url=None) -> DuplicateGroup:
     copies = tuple(copies)
     return DuplicateGroup(title, item_type, copies,
                           sum(copy.size_bytes or 0 for copy in copies),
                           media_item_id, thumb, imdb_url,
-                          imdb_rating=imdb_rating, rt_critic=rt_critic, rt_url=rt_url)
+                          imdb_rating=imdb_rating, tmdb_rating=tmdb_rating, tmdb_url=tmdb_url)
 
 
 def _largest_first(groups) -> list[DuplicateGroup]:
@@ -1446,8 +1446,8 @@ def duplicates_view(conn, settings, *, limit: int = DUPLICATES_GROUP_LIMIT) -> D
                          media_item_id=rows[0]["id"], thumb=rows[0]["thumb"],
                          imdb_url=imdb_url(rows[0]["imdb_id"], rows[0]["title"],
                                            rows[0]["year"]),
-                         imdb_rating=rows[0]["imdb_rating"], rt_critic=rows[0]["rt_critic"],
-                         rt_url=rt_url(rows[0]["title"]))
+                         imdb_rating=rows[0]["imdb_rating"], tmdb_rating=rows[0]["tmdb_rating"],
+                         tmdb_url=tmdb_url(rows[0]["title"]))
         for rows in shared_groups
     )
     truncated = truncated or len(same_title) > limit
@@ -1458,8 +1458,8 @@ def duplicates_view(conn, settings, *, limit: int = DUPLICATES_GROUP_LIMIT) -> D
                                media_item_id=row["id"], thumb=row["thumb"],
                                imdb_url=imdb_url(row["imdb_id"], row["title"],
                                                  row["year"]),
-                               imdb_rating=row["imdb_rating"], rt_critic=row["rt_critic"],
-                               rt_url=rt_url(row["title"]))
+                               imdb_rating=row["imdb_rating"], tmdb_rating=row["tmdb_rating"],
+                               tmdb_url=tmdb_url(row["title"]))
               for row in multi_version),
         limit,
         truncated,

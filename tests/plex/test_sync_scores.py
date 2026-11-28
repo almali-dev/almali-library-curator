@@ -1,4 +1,4 @@
-"""#162 S3: the sync keeps the IMDb score and the Tomatometer Plex sends.
+"""#162 S3: the sync keeps the IMDb score and the TMDB score Plex sends.
 
 Only what Plex sends: its ``Rating`` entries when present, else the
 ``ratingImage``/``audienceRatingImage`` attributes beside ``rating`` and
@@ -17,7 +17,7 @@ from almali_library_curator.plex import PlexClient, PlexSync
 
 def scores(conn, key):
     row = conn.execute(
-        "SELECT imdb_rating, rt_critic FROM media_items WHERE plex_rating_key = ?", (key,)
+        "SELECT imdb_rating, tmdb_rating FROM media_items WHERE plex_rating_key = ?", (key,)
     ).fetchone()
     return tuple(row)
 
@@ -57,17 +57,19 @@ def conn(tmp_path, dataset):
     db.close()
 
 
-def test_the_rating_entries_give_the_imdb_score_and_the_tomatometer(conn):
-    assert scores(conn, "100") == (7.3, 69)
+def test_the_rating_entries_give_the_imdb_score_and_the_tmdb_score(conn):
+    assert scores(conn, "100") == (7.3, 7.2)
 
 
 def test_the_rating_attributes_name_their_source(conn):
-    assert scores(conn, "101") == (None, 19)
+    # Rotten Tomatoes is no longer shown: its numbers are never kept.
+    assert scores(conn, "101") == (None, None)
     assert scores(conn, "102") == (8.3, None)
+    assert scores(conn, "103") == (None, 8.0)
 
 
-def test_another_source_is_never_taken_for_imdb_or_rotten_tomatoes(conn):
-    assert scores(conn, "103") == (None, None)
+def test_another_source_is_never_taken_for_imdb_or_tmdb(conn):
+    assert scores(conn, "101") == (None, None)
 
 
 def test_a_series_keeps_its_imdb_score(conn):

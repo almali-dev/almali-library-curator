@@ -9,6 +9,23 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-11-28
+
+Upgrade notes: schema migration 023 adds the TMDB score and search to the stored rows and clears when each item was last read, so the next scan reads every item once more for its IMDb and TMDB scores (up to 3,000 items per scan).
+
+### Changed
+
+- The cards show IMDb and TMDB, and no longer Rotten Tomatoes (#162). The
+  owner chose this because Plex rates series only with The Movie Database.
+  Beside the yellow IMDb button, a dark TMDB button opens a TMDB search for
+  the title and carries the TMDB score Plex sends, for example "7.1". The
+  scan reads the score from the library listing, or from the item's own
+  metadata when the listing lacks it. Migration 023 adds the TMDB score and
+  search to the stored rows, and every item is read again once for its
+  scores. A scan now reads up to 3,000 items (it was 500), so a typical
+  library fills its scores in one scan. The Rotten Tomatoes columns stay in
+  the database, unused.
+
 ## [0.54.0] - 2026-11-28
 
 Upgrade notes: schema migration 022 adds when each item was last read for its scores. The first scans after the upgrade read the metadata of up to 500 items each, so a large library fills its scores over a few scans.

@@ -41,8 +41,8 @@ class ItemView:
     imdb_url: str | None = None
     # #162: the scores Plex sent, and the Rotten Tomatoes search address.
     imdb_rating: float | None = None
-    rt_critic: int | None = None
-    rt_url: str | None = None
+    tmdb_rating: float | None = None
+    tmdb_url: str | None = None
 
     @property
     def has_poster(self) -> bool:
@@ -120,8 +120,8 @@ class LeavingItem:
     imdb_url: str | None = None
     # #162: the scores Plex sent, and the Rotten Tomatoes search address.
     imdb_rating: float | None = None
-    rt_critic: int | None = None
-    rt_url: str | None = None
+    tmdb_rating: float | None = None
+    tmdb_url: str | None = None
 
     @property
     def has_poster(self) -> bool:
@@ -203,8 +203,8 @@ class EventView:
     imdb_url: str | None = None
     # #162: the scores Plex sent, and the Rotten Tomatoes search address.
     imdb_rating: float | None = None
-    rt_critic: int | None = None
-    rt_url: str | None = None
+    tmdb_rating: float | None = None
+    tmdb_url: str | None = None
 
     @property
     def has_poster(self) -> bool:
@@ -461,8 +461,8 @@ class DuplicateGroup:
     imdb_url: str | None = None
     # #162: the scores Plex sent, and the Rotten Tomatoes search address.
     imdb_rating: float | None = None
-    rt_critic: int | None = None
-    rt_url: str | None = None
+    tmdb_rating: float | None = None
+    tmdb_url: str | None = None
 
     @property
     def has_poster(self) -> bool:

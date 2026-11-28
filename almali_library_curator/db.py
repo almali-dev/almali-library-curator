@@ -11,7 +11,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 
 # Full reports are bounded; lightweight run metadata remains available to the
 # scheduler. The newest successful display survives even a long failure streak.
@@ -65,7 +65,10 @@ _SCAN_ROW_COLUMNS = (
 _SCAN_ROW_EXTRA_COLUMNS_018 = ("thumb", "imdb_url")
 # #162: migration 020 adds the IMDb score, the Tomatometer and the Rotten
 # Tomatoes search address. Earlier migrations keep their own column lists.
-_SCAN_ROW_EXTRA_COLUMNS = (*_SCAN_ROW_EXTRA_COLUMNS_018, "imdb_rating", "rt_critic", "rt_url")
+_SCAN_ROW_EXTRA_COLUMNS_020 = (*_SCAN_ROW_EXTRA_COLUMNS_018, "imdb_rating", "rt_critic", "rt_url")
+# #162 follow-up: migration 023 publishes the TMDB score and search instead
+# of the Rotten Tomatoes ones, whose columns stay unused.
+_SCAN_ROW_EXTRA_COLUMNS = (*_SCAN_ROW_EXTRA_COLUMNS_018, "imdb_rating", "tmdb_rating", "tmdb_url")
 
 # The run the Library shows: the newest recorded finished run.
 _LATEST_FINISHED_RUN = "(SELECT MAX(id) FROM scan_runs WHERE status = 'finished')"
@@ -557,11 +560,11 @@ MIGRATIONS: tuple[str, ...] = (
     DROP TRIGGER IF EXISTS scan_rows_publish_update;
     CREATE TRIGGER scan_rows_publish_insert AFTER INSERT ON scan_run_views
     WHEN NEW.run_id = {_LATEST_FINISHED_RUN} BEGIN
-        {_scan_rows_publish('NEW.snapshot', 'NEW.run_id')}
+        {_scan_rows_publish('NEW.snapshot', 'NEW.run_id', extras=_SCAN_ROW_EXTRA_COLUMNS_020)}
     END;
     CREATE TRIGGER scan_rows_publish_update AFTER UPDATE ON scan_run_views
     WHEN NEW.run_id = {_LATEST_FINISHED_RUN} BEGIN
-        {_scan_rows_publish('NEW.snapshot', 'NEW.run_id')}
+        {_scan_rows_publish('NEW.snapshot', 'NEW.run_id', extras=_SCAN_ROW_EXTRA_COLUMNS_020)}
     END;
     """,
     # 021 — #133: a removal of one version of a movie names that version (its
@@ -577,6 +580,27 @@ MIGRATIONS: tuple[str, ...] = (
     # for the scores its library listing does not carry. NULL means never.
     """
     ALTER TABLE media_items ADD COLUMN scores_read_at TEXT;
+    """,
+    # 023 — #162 follow-up: the owner keeps IMDb and adds TMDB instead of
+    # Rotten Tomatoes. The TMDB score Plex sends is kept on the item and the
+    # Library's rows carry it with the TMDB search address; the Rotten
+    # Tomatoes columns stay, unused. Every item is read again for its scores,
+    # because the reads so far did not look for TMDB.
+    f"""
+    ALTER TABLE media_items ADD COLUMN tmdb_rating REAL;
+    ALTER TABLE scan_rows ADD COLUMN tmdb_rating REAL;
+    ALTER TABLE scan_rows ADD COLUMN tmdb_url TEXT;
+    UPDATE media_items SET scores_read_at = NULL WHERE scores_read_at IS NOT NULL;
+    DROP TRIGGER IF EXISTS scan_rows_publish_insert;
+    DROP TRIGGER IF EXISTS scan_rows_publish_update;
+    CREATE TRIGGER scan_rows_publish_insert AFTER INSERT ON scan_run_views
+    WHEN NEW.run_id = {_LATEST_FINISHED_RUN} BEGIN
+        {_scan_rows_publish('NEW.snapshot', 'NEW.run_id')}
+    END;
+    CREATE TRIGGER scan_rows_publish_update AFTER UPDATE ON scan_run_views
+    WHEN NEW.run_id = {_LATEST_FINISHED_RUN} BEGIN
+        {_scan_rows_publish('NEW.snapshot', 'NEW.run_id')}
+    END;
     """,
 )
 
