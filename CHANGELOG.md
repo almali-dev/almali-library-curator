@@ -9,6 +9,10 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-11-28
+
+Upgrade notes: schema migration 022 adds when each item was last read for its scores. The first scans after the upgrade read the metadata of up to 500 items each, so a large library fills its scores over a few scans.
+
 ### Fixed
 
 - The IMDb score and the Tomatometer now appear whatever each Plex library
