@@ -9,6 +9,18 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- The IMDb score and the Tomatometer now appear whatever each Plex library
+  rates with (#162). A library listing only carries the score of its own
+  "Ratings Source": IMDb for a movies library left the Tomatometer empty,
+  and The Movie Database for a series library left both empty. When the
+  listing lacks a score, the scan reads the item's own metadata, which
+  carries every source. It keeps what it found and reads that item again
+  only after 30 days. At most 500 items are read per scan, so the first
+  scans fill a large library over a few runs. Migration 022 adds when each
+  item was last read.
+
 ## [0.53.0] - 2026-11-28
 
 Upgrade notes: schema migration 021 adds nullable columns for the version a removal names and a version label in History. Nothing existing changes; a version can only be marked from the Duplicates screen. Try the first removals with dry run on.

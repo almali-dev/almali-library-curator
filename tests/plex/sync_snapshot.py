@@ -11,9 +11,10 @@ import sqlite3
 # Every table the sync writes.
 SYNCED_TABLES = ("libraries", "media_items", "episodes", "users", "play_events")
 
-# The two clock columns move with the wall clock; every other column is
-# stored data and is part of a snapshot.
-VOLATILE_COLUMNS = ("created_at", "updated_at")
+# The clock columns move with the wall clock; every other column is stored
+# data and is part of a snapshot. ``scores_read_at`` is when the sync last
+# read an item's own scores (#162 follow-up).
+VOLATILE_COLUMNS = ("created_at", "updated_at", "scores_read_at")
 
 
 def snapshot(conn: sqlite3.Connection) -> dict[str, list[tuple]]:

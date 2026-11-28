@@ -38,13 +38,13 @@ import sqlite3
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from itertools import chain
 from pathlib import Path
 from typing import TextIO
 
 from almali_library_curator import library_scope
-from almali_library_curator.plex.client import PlexClient, PlexNotFoundError
+from almali_library_curator.plex.client import PlexClient, PlexError, PlexNotFoundError
 from almali_library_curator.plex.models import PlexAccount, PlexMetadata, is_watched
 
 logger = logging.getLogger(__name__)
@@ -82,7 +82,25 @@ def now_iso() -> str:
 
 
 IMDB_RATING_IMAGE = "imdb://image.rating"
+#: A library listing only carries the score of that library's "Ratings
+#: Source"; the item's own metadata carries every source. An item whose
+#: listing lacks a score is read once and again after this many days, and
+#: one sync reads at most this many items, so a scan never asks Plex for the
+#: whole library at once.
+SCORES_REFRESH_DAYS = 30
+MAX_SCORE_READS_PER_SYNC = 500
 RT_CRITIC_IMAGES = ("rottentomatoes://image.rating.ripe", "rottentomatoes://image.rating.rotten")
+
+
+def _older_than(stamp: str, days: int) -> bool:
+    """Whether an ISO instant is more than ``days`` old (unreadable: yes)."""
+    try:
+        when = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        return True
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return datetime.now(tz=timezone.utc) - when > timedelta(days=days)
 
 
 def plex_scores(item: PlexMetadata) -> tuple[float | None, int | None]:
@@ -322,6 +340,8 @@ class PlexSync:
         if rating_source not in ("critic", "audience", "highest"):
             raise ValueError("rating_source must be critic, audience or highest")
         self.rating_source = rating_source
+        self._stored_scores: dict[str, tuple] | None = None
+        self._score_reads = 0
         # S24: the rows of a table are written in one batch, instead of one
         # statement per row. Only the two small tables read in one request
         # stay in memory; every other row waits in the spool below.
@@ -502,7 +522,8 @@ class PlexSync:
             rows = []
             for item in page:
                 read.add_series_or_movie(item)
-                rows.append(self._media_item_row(item, section.key, stored_type))
+                rows.append(self._complete_scores(
+                    item, self._media_item_row(item, section.key, stored_type)))
                 self._spool.append("media_versions", self._version_rows(item))
             self._spool.append("media_items", rows)
             summary.media_items += len(rows)
@@ -846,9 +867,47 @@ class PlexSync:
             # #162: the scores Plex sent, by source.
             "imdb_rating": imdb_rating,
             "rt_critic": rt_critic,
+            "scores_read_at": None,
             "updated_at": now_iso(),
             "_library_key": library_key,
         }
+
+    def _complete_scores(self, item: PlexMetadata, row: dict[str, object]) -> dict[str, object]:
+        """Fill the scores a movie's or a series' listing did not carry (#162).
+
+        The listing's own scores always win. A missing one comes from the
+        item's metadata, read when it was never read or was read more than
+        ``SCORES_REFRESH_DAYS`` ago; otherwise the scores stored by an
+        earlier read are kept, so a rescan never erases them. A read Plex
+        cannot answer keeps the stored scores and is retried next scan.
+        """
+        if row["imdb_rating"] is not None and row["rt_critic"] is not None:
+            return row
+        if self._stored_scores is None:
+            self._stored_scores = {
+                stored["plex_rating_key"]: (stored["imdb_rating"], stored["rt_critic"],
+                                            stored["scores_read_at"])
+                for stored in self.conn.execute(
+                    "SELECT plex_rating_key, imdb_rating, rt_critic, scores_read_at"
+                    " FROM media_items WHERE item_type IN ('movie', 'series')")
+            }
+        imdb, critic, read_at = self._stored_scores.get(item.ratingKey, (None, None, None))
+        due = read_at is None or _older_than(read_at, SCORES_REFRESH_DAYS)
+        if due and self._score_reads < MAX_SCORE_READS_PER_SYNC:
+            self._score_reads += 1
+            try:
+                imdb, critic = plex_scores(self.client.metadata(item.ratingKey))
+                read_at = now_iso()
+            except PlexError as error:
+                logger.warning("plex_item_scores_unavailable",
+                               extra={"rating_key": item.ratingKey,
+                                      "error": type(error).__name__})
+        if row["imdb_rating"] is None:
+            row["imdb_rating"] = imdb
+        if row["rt_critic"] is None:
+            row["rt_critic"] = critic
+        row["scores_read_at"] = read_at
+        return row
 
     def _version_rows(self, item: PlexMetadata) -> list[dict[str, object]]:
         """Every version of one item, one row each, in document order (#132).
