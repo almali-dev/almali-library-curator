@@ -9,6 +9,13 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- The badge of a row with an open removal says it is for deletion (#188):
+  "A eliminar" in Spanish, "Per eliminar" in Catalan and "To delete" in
+  English, instead of "Marcado" / "Marcat" / "Marked", which did not say
+  whether the row was marked to delete or to keep.
+
 ## [0.59.1] - 2026-11-29
 
 Upgrade notes: a dry run now stores what the sync and the enrichment read (libraries, items, episodes, users, plays); the first scan after the upgrade fills them, and Keep forever and Mark work once it finishes
