@@ -7,7 +7,7 @@ Plex thumb path becomes a poster; anything else shows a placeholder of the
 same size and makes no request at all. The image is served by the app, so
 neither the Plex token nor the Plex base URL ever reaches the page.
 
-S1 (#153): the poster is 128x192 from 480 px, and 64x96 below it.
+S1 (#153, #175): the poster is 160x240 from 480 px, and 64x96 below it.
 """
 
 from __future__ import annotations
@@ -82,8 +82,8 @@ def img_tag(html):
 
 # -- S1 (#153): the poster is bigger -----------------------------------------
 
-def test_the_poster_element_is_128_by_192(app, conn, client):
-    """S1: the card poster is 128x192, and its attributes say so."""
+def test_the_poster_element_is_160_by_240(app, conn, client):
+    """S1 (#175): the card poster is 160x240, and its attributes say so."""
     library = seed_library(conn, '1', 'Movies')
     item = seed_item(conn, library, '11', 'Tenet')
     set_thumb(conn, item, MOVIE_THUMB)
@@ -91,19 +91,19 @@ def test_the_poster_element_is_128_by_192(app, conn, client):
 
     tag = img_tag(page(client, '/?tab=candidates&lang=en'))
 
-    assert 'width="128"' in tag
-    assert 'height="192"' in tag
+    assert 'width="160"' in tag
+    assert 'height="240"' in tag
 
 
-def test_the_poster_css_is_128_by_192_from_480_px_and_64_by_96_below():
-    """S1: 128x192 from 480 px, and 64x96 below so the text fits at 320 px."""
+def test_the_poster_css_is_160_by_240_from_480_px_and_64_by_96_below():
+    """S1 (#175): 160x240 from 480 px, and 64x96 below so the text fits at 320 px."""
     css = (ROOT / 'static/css/hud.css').read_text()
     base = re.search(r'^\.poster \{([^}]*)\}', css, re.M).group(1)
     wide = re.search(r'@media \(min-width: 480px\) \{ \.poster \{([^}]*)\} \}', css)
 
     assert 'width: 64px' in base and 'height: 96px' in base
-    assert (wide is not None and 'width: 128px' in wide.group(1)
-            and 'height: 192px' in wide.group(1))
+    assert (wide is not None and 'width: 160px' in wide.group(1)
+            and 'height: 240px' in wide.group(1))
 
 
 def test_the_placeholder_is_sized_by_the_same_poster_rule(app, conn, client):
