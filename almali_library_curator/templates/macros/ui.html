@@ -135,6 +135,38 @@
   {% endif %}
 {%- endmacro %}
 
+{# #190 (design A, "Todo bajo el título"): under the title, one meta line
+   names the library, the size and the disk. Its labels stay in the markup for
+   assistive technology and are hidden on screen; the library leads, with a
+   folder icon, because the owner found it hidden in the old fact column. #}
+{% macro card_meta(size, disk=none, library=none, show_disk=true) -%}
+  <dl class="candidate-facts card-meta">
+    {% if library %}<div><dt class="visually-hidden">{{ t('item.library') }}</dt><dd class="card-library">{{ icon('folder') }}{{ library }}</dd></div>{% endif %}
+    <div><dt class="visually-hidden">{{ t('item.size') }}</dt><dd class="mono">{{ size }}</dd></div>
+    {% if show_disk %}<div><dt class="visually-hidden">{{ t('item.disk') }}</dt><dd class="mono">{{ icon('disk') }}{{ disk or t('item.unknown') }}</dd></div>{% endif %}
+  </dl>
+{%- endmacro %}
+
+{# #190: every rating in one group with one chip format: the rating Plex
+   stored (with the source it came from, or a dash when there is none) beside
+   the IMDb and TMDB buttons. ``show_plex`` is false where no rating is read. #}
+{% macro score_group(title, rating=none, rating_source=none, imdb_url=none, imdb_rating=none, tmdb_url=none, tmdb_rating=none, show_plex=true) -%}
+  <div class="score-group" role="group" aria-label="{{ t('item.scores') }}">
+    <span class="score-group-label" aria-hidden="true">{{ t('item.scores') }}</span>
+    {% if show_plex %}
+      {% if rating is not none %}
+        {% set score = '%.1f'|format(rating) if rating is number else rating %}
+        <span class="score-item"><span class="score-badge score-badge--plex" role="img" aria-label="{{ t('item.rating_plex', score=score, source=rating_source or t('item.score_plex')) }}">{{ icon('star') }}<span class="score-source">{{ rating_source or t('item.score_plex') }}</span> <span class="score-value">{{ score }}</span></span>
+        </span>
+      {% else %}
+        <span class="score-item"><span class="score-badge score-badge--plex score-badge--none" role="img" aria-label="{{ t('item.rating_plex_none') }}">{{ icon('star') }}<span class="score-source">{{ t('item.score_plex') }}</span> <span class="score-value">—</span></span>
+        </span>
+      {% endif %}
+    {% endif %}
+    {{ imdb_link(imdb_url, title, imdb_rating, tmdb_url, tmdb_rating) }}
+  </div>
+{%- endmacro %}
+
 {# Item: kind (series/seasons/movie), title (including unit), reason, size,
    disk, rating and rating_source. Size and rating are display-ready values.
    #128: season_count/episode_count say what the scope deletes, and
@@ -151,15 +183,18 @@
     <div class="candidate-description candidate-line">
       {{ poster(item.media_item_id, item.has_poster|default(false)) }}
       <div class="candidate-line-text">
-        {{ type_badge(item.kind) }}
-        {# #182: what the owner already did with this row, kept or marked. #}
-        {% if item.state|default(none) %}{{ state_badge(item.state) }}{% endif %}
+        <div class="card-badges">
+          {{ type_badge(item.kind) }}
+          {# #182: what the owner already did with this row, kept or marked. #}
+          {% if item.state|default(none) %}{{ state_badge(item.state) }}{% endif %}
+        </div>
         {# #148 S1: the element around the title is only the title, so a row
            action can point at it and be told which row it acts on. #}
         <div class="candidate-title-line"{% if anchor %} id="{{ anchor }}-title"{% endif %}>
           <h3 class="candidate-title">{{ item.title }}</h3>
         </div>
-        {{ imdb_link(item.imdb_url, item.title, item.imdb_rating|default(none), item.tmdb_url|default(none), item.tmdb_rating|default(none)) }}
+        {{ card_meta(item.size, item.disk, item.library|default(none), show_disk) }}
+        {{ score_group(item.title, item.rating, item.rating_source, item.imdb_url|default(none), item.imdb_rating|default(none), item.tmdb_url|default(none), item.tmdb_rating|default(none)) }}
         <p class="candidate-reason text-muted">{{ item.reason }}</p>
         {% if item.episode_count is defined and item.episode_count is not none %}
           <p class="candidate-scope text-muted">{% if item.kind == 'series' %}{{ t('item.scope.whole_series') }} · {{ t(plural(item.season_count or 0, 'item.scope.seasons'), count=item.season_count or 0) }} · {% endif %}{{ t(plural(item.episode_count, 'item.scope.episodes'), count=item.episode_count) }}</p>
@@ -167,13 +202,6 @@
         {{ redownload_warning(item.warning) }}
       </div>
     </div>
-    <dl class="candidate-facts">
-      <div><dt>{{ t('item.size') }}</dt><dd class="mono">{{ item.size }}</dd></div>
-      {% if show_disk %}<div><dt>{{ t('item.disk') }}</dt><dd class="mono">{{ item.disk or t('item.unknown') }}</dd></div>{% endif %}
-      {# #183: the Plex library the item belongs to. #}
-      {% if item.library|default(none) %}<div><dt>{{ t('item.library') }}</dt><dd>{{ item.library }}</dd></div>{% endif %}
-      <div><dt>{{ t('item.rating') }}</dt><dd>{{ icon('star') }} <span class="mono">{{ item.rating if item.rating is not none else t('item.unknown') }}</span> <span class="text-muted">{{ item.rating_source or '' }}</span></dd></div>
-    </dl>
     {{ row_actions(actions, describedby=(anchor ~ '-title') if anchor else none) }}
   </article>
 {%- endmacro %}

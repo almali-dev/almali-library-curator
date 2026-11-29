@@ -78,8 +78,9 @@ def test_library_health_shows_the_summary_cards_tabs_filters_and_rows(app, clien
         assert expected in body, expected
     # Largest first, with type, title with unit, reason, size, disk, rating source.
     assert body.index('Lost in Space S2–S3') < body.index('Tenet 2020')
-    assert 'Seasons Lost in Space S2–S3 A reason.' in body
-    assert '291 GB' in body and 'disk3' in body and '7.4 IMDb' in body
+    # #190: the meta line and the ratings group sit between the title and the reason.
+    assert re.search(r'Seasons Lost in Space S2–S3 .*?A reason\.', body)
+    assert '291 GB' in body and 'disk3' in body and 'IMDb 7.4' in body
     actions = forms(response)
     # The scope of the row travels in its fields; #63 adds the view it came
     # from (tab, filter, row) so the redirect rebuilds this exact screen.

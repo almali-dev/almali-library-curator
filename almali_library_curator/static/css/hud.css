@@ -134,6 +134,20 @@ img, svg { max-width: 100%; }
 .candidate-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
 .candidate-facts dt { font-size: 0.6875rem; color: var(--muted); }
 .candidate-facts dd { margin: 0; }
+/* #190 (design A): badges, title, then one meta line (library first, in cyan
+   with a folder icon; size; disk), then every rating in one group, then the
+   reason. The labels of the meta line are for assistive technology only. */
+.card-badges { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.card-meta { gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-1); font-size: 0.8125rem; }
+.card-meta dd { display: inline-flex; align-items: center; gap: 6px; }
+.card-meta .icon { width: 1em; height: 1em; color: var(--muted); }
+.card-library, .card-library .icon { color: var(--cyan); }
+.score-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: var(--space-1); }
+.score-group-label { font-size: 0.6875rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-right: var(--space-1); }
+.score-item { display: inline-flex; align-items: center; min-height: 44px; }
+.score-badge--plex { background: var(--elevated); color: var(--plex); border: 1px solid var(--plex); }
+.score-badge--plex .icon { width: 12px; height: 12px; fill: currentColor; }
+.score-badge--none { color: var(--muted); border: 1px dashed var(--border-hi); }
 /* #139: the item's poster on the left of its card, beside the title, and a
    neutral placeholder of exactly the same size when the item has none, so
    the page never shows a broken image and never jumps while it loads. The
@@ -371,7 +385,8 @@ button, .btn, .brand, .nav-link, .tab-link, .locale-switcher a, summary, input:n
   .sidebar { position: fixed; inset: 0 auto 0 0; width: 15rem; overflow-y: auto; border-right: 1px solid var(--border); border-bottom: 0; }
   .main-nav { grid-template-columns: minmax(0, 1fr); }
   .page-shell { margin-left: 15rem; }
-  .candidate-row { grid-template-columns: minmax(0, 1fr) auto; }
+  /* #190: one column; the facts live under the title now. */
+  .candidate-row { grid-template-columns: minmax(0, 1fr); }
   .candidate-row .row-actions { grid-column: 1 / -1; justify-content: flex-end; }
   .header-meta { align-items: flex-end; }
 }
