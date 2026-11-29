@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.58.1] - 2026-11-29
+
 ### Fixed
 
 - A kept or marked Candidates row now says so (#182). Keep forever only takes
