@@ -56,12 +56,17 @@
 {# #134: the orders of a list, as the same filter buttons: records with id,
    label_key and href. The active one says so with .active and aria-current,
    and every button keeps the 44 px target of .btn at 320 px. #}
-{% macro sort_filters(sorts, active) -%}
+{# #177: reverse_href flips the active order; while it is reversed, the
+   active button names the reversed direction and the toggle is pressed. #}
+{% macro sort_filters(sorts, active, reversed=False, reverse_href=None) -%}
   <nav class="category-filters sort-filters" aria-label="{{ t('sort.label') }}">
     {% for sort in sorts %}
       <a class="btn filter-button{% if sort.id == active %} active{% endif %}" href="{{ sort.href }}"
-         {% if sort.id == active %}aria-current="page"{% endif %}>{% if sort.id == active %}{{ icon('check') }}{% endif %}{{ t(sort.label_key) }}</a>
+         {% if sort.id == active %}aria-current="page"{% endif %}>{% if sort.id == active %}{{ icon('check') }}{% endif %}{{ t('sort.reversed.' ~ sort.id if reversed and sort.id == active else sort.label_key) }}</a>
     {% endfor %}
+    {% if reverse_href %}
+      <a class="btn sort-reverse{% if reversed %} active{% endif %}" href="{{ reverse_href }}" role="button" aria-pressed="{{ 'true' if reversed else 'false' }}">{{ t('sort.reverse') }}</a>
+    {% endif %}
   </nav>
 {%- endmacro %}
 

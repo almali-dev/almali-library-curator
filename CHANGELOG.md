@@ -11,6 +11,15 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ### Added
 
+- The Library lists sort by score and any sort reverses (#177). The score
+  sort reads the IMDb score, else the TMDB score, best first. A Reverse order
+  button flips the chosen sort (date added newest first, size smallest
+  first...), and the active sort button names the reversed direction; an
+  item without the value still goes last. The direction lives in the
+  `reverse` parameter and survives the tabs, the category and type buttons,
+  the pager and a row action; picking another sort starts in its own
+  direction.
+
 - The Library lists filter by type (#176): All, Movies, Series or Seasons,
   with a count per type. The choice lives in the `type` parameter of the
   link, combines with the detection category and the sort (each count is

@@ -36,8 +36,9 @@ COLUMNS = (
 
 #: The orders the list can be asked for (#134): size (largest first), age
 #: (added longest ago), rating (lowest first) and time without plays (longest
-#: first). The current order stays the default.
-SORTS = ('size', 'age', 'rating', 'unplayed')
+#: first). The current order stays the default. #177: score (the IMDb score,
+#: else the TMDB score, best first).
+SORTS = ('size', 'age', 'rating', 'unplayed', 'score')
 DEFAULT_SORT = 'size'
 
 #: The types a list can be filtered to (#176), each with the row units it
@@ -63,6 +64,24 @@ _SQL_ORDERS = {
     'unplayed': ('(r.last_played_at IS NULL) DESC,'
                  ' COALESCE(r.last_played_at, media.added_at),'
                  ' r.title, r.media_item_id'),
+    # #177: the IMDb score, else the TMDB one; a row with neither sorts last.
+    'score': ('COALESCE(r.imdb_rating, r.tmdb_rating) IS NULL,'
+              ' COALESCE(r.imdb_rating, r.tmdb_rating) DESC, r.title, r.media_item_id'),
+}
+
+#: #177: every order reversed. An unknown value still sorts last (a
+#: never-played row is the one played longest ago, so it goes last too), and
+#: the title and the item id stay ascending so the pages still agree.
+_REVERSED_SQL_ORDERS = {
+    'size': 'r.size_bytes, r.title, r.media_item_id',
+    'age': 'media.added_at IS NULL, media.added_at DESC, r.title, r.media_item_id',
+    'rating': 'r.rating IS NULL, r.rating DESC, r.title, r.media_item_id',
+    'unplayed': ('(r.last_played_at IS NULL),'
+                 ' COALESCE(r.last_played_at, media.added_at) IS NULL,'
+                 ' COALESCE(r.last_played_at, media.added_at) DESC,'
+                 ' r.title, r.media_item_id'),
+    'score': ('COALESCE(r.imdb_rating, r.tmdb_rating) IS NULL,'
+              ' COALESCE(r.imdb_rating, r.tmdb_rating), r.title, r.media_item_id'),
 }
 
 #: The columns of an order that read ``media_items``, joined by that order.
@@ -189,13 +208,13 @@ def _filters(category, type_, kind: str) -> tuple[str, tuple]:
 
 def page_rows(conn, kind: str, *, category=None, limit: int = 50, offset: int = 0,
               settings=None, sort: str | None = None, scope: Scope | None = None,
-              type_: str | None = None) -> list[dict]:
+              type_: str | None = None, reverse: bool = False) -> list[dict]:
     """One page of the rows of ``kind``, filtered and ordered in SQL."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
     filtered, filter_params = _filters(category, type_, kind)
     chosen = active_sort(sort)
-    order = _SQL_ORDERS[chosen]
+    order = (_REVERSED_SQL_ORDERS if reverse else _SQL_ORDERS)[chosen]
     join = (' LEFT JOIN media_items media ON media.id = r.media_item_id'
             if chosen in _JOINED_SORTS else '')
     columns = ', '.join(f'r.{name}' for name in COLUMNS)

@@ -43,9 +43,11 @@ EXPECTED = {
     'unplayed': ('Delta', 'Gamma', 'Beta', 'Alpha'),
     # Leaving soon's own current order: the soonest deletion date first.
     'due': ('Delta', 'Beta', 'Gamma', 'Alpha'),
+    # #177: none of these rows has a score, so all sort last, by title.
+    'score': ('Alpha', 'Beta', 'Delta', 'Gamma'),
 }
 
-SORT_KEYS = ('size', 'age', 'rating', 'unplayed')
+SORT_KEYS = ('size', 'age', 'rating', 'unplayed', 'score')
 LEAVING_SORT_KEYS = ('due',) + SORT_KEYS
 
 SORT_NAV = re.compile(r'<nav class="category-filters sort-filters"[^>]*>(.*?)</nav>', re.S)
