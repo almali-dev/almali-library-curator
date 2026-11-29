@@ -250,14 +250,18 @@ def test_library_view_reads_the_scan_report_and_the_leaving_view_once(app, conn)
     assert sum(1 for statement in statements if 'scan_runs' in statement) == 1
     # #148 S1: the candidates tab reads the open requests once and never the
     # recent cancellations, which only the Leaving soon tab shows.
-    assert sum(1 for statement in statements if 'removal_requests' in statement) == 1
+    # #195: the candidate counts check open removals in a subquery (it joins
+    # them as ``cand``); the Leaving soon view itself is still read once.
+    leaving_reads = lambda: sum(1 for statement in statements
+                                if 'removal_requests' in statement and 'cand.facts' not in statement)
+    assert leaving_reads() == 1
     statements = []
     conn.set_trace_callback(statements.append)
     library_view(conn, app.config['SETTINGS'], tab='leaving_soon', clock=lambda: NOW)
     conn.set_trace_callback(None)
     # The tab that shows them reads the open requests and the cancelled ones
     # in one statement each.
-    assert sum(1 for statement in statements if 'removal_requests' in statement) == 2
+    assert leaving_reads() == 2
 
 
 def test_library_view_still_shows_candidates_protected_and_leaving(app, conn):
@@ -266,14 +270,16 @@ def test_library_view_still_shows_candidates_protected_and_leaving(app, conn):
     protected = dict(displayed(2, 'Kept', 20), protection_kind='rating', protection_reason='High rating')
     snapshot(app, [displayed(1, 'Tenet', 10)], [protected])
     model = library_view(conn, app.config['SETTINGS'], clock=lambda: NOW)
-    assert [row.title for row in model.candidates.items] == ['Tenet']
+    # #195: Tenet is marked, so Leaving soon lists it instead of Candidates.
+    assert [row.title for row in model.candidates.items] == []
     # #48: only the tab the owner asked for is built; Protected is a count
     # here, and its rows come from its own request.
     assert model.protected.items == ()
     protected = library_view(conn, app.config['SETTINGS'], tab='protected', clock=lambda: NOW)
     assert [row.title for row in protected.protected.items] == ['Kept']
     assert [row.title for row in model.leaving_soon.items] == ['Tenet']
-    assert (model.summary.candidates.count, model.summary.candidates.size_bytes) == (1, 10)
+    # #195: the marked Tenet counts in Leaving soon, not twice as a candidate.
+    assert (model.summary.candidates.count, model.summary.candidates.size_bytes) == (0, 0)
     assert (model.summary.protected.count, model.summary.protected.size_bytes) == (1, 20)
     assert model.summary.leaving_soon.count == 1
     assert model.summary.protection_sources == ('rating',)

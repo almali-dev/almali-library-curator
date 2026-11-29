@@ -9,6 +9,17 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- A kept row moves to Protected and a marked row to Leaving soon at once
+  (#195). The owner changed #182's choice: "millor passar-la a la llista de
+  conservar i a la de se'n van de forma automàtica". Keep forever moves the
+  Candidates row to Protected with "Kept forever by hand." and its undo, and
+  undoing the keep moves it back. A row with an open removal is listed only
+  in Leaving soon, now and after later scans; cancelling the removal brings it
+  back to Candidates. The tab, summary, category, type and library counts
+  follow.
+
 ## [0.61.0] - 2026-11-29
 
 ### Changed

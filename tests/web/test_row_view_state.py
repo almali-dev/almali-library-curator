@@ -151,12 +151,11 @@ def test_marking_returns_to_the_same_tab_filter_and_row(app, client, conn):
     # The redirect really lands on that view: same filter, same row, and the
     # row now carries the way back (Undo).
     body = body_at(client, location)
-    assert f'id="{anchor}"' in body
+    # #195: the marked row is listed in Leaving soon now, not here.
+    assert f'id="{anchor}"' not in body
     assert re.search(r'class="tab-link active"[^>]*href="[^"]*tab=candidates', body)
     assert re.search(r'class="btn filter-button active"[^>]*href="[^"]*category=stalled_series',
                      body)
-    landing = next(forms for identifier, forms in rows(body) if identifier == anchor)
-    assert any(link.split('?')[0].endswith('/undo') for link, _ in landing)
 
 
 def test_keeping_an_item_returns_to_the_row_it_became(app, client, conn):
@@ -191,7 +190,9 @@ def test_a_row_on_a_later_page_returns_to_that_page(app, client, conn):
     assert 'page=2' in location and 'per_page=2' in location
     assert location.endswith('#' + anchor)
     body = body_at(client, location)
-    assert 'Page 2 of 2' in body and f'id="{anchor}"' in body
+    # #195: the marked row left Candidates, so its page may no longer exist;
+    # the view still lands on the closest page of the same list.
+    assert f'id="{anchor}"' not in body and 'Page ' in body
 
 
 # -- the posted view is checked, never trusted --------------------------------

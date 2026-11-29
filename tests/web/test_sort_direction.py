@@ -270,7 +270,8 @@ def test_a_row_action_returns_to_the_reversed_view(app, conn, client):
     location = response.headers['Location']
     assert 'reverse=1' in location and 'sort=score' in location
     landing = client.get(location.split('#')[0]).get_data(as_text=True)
-    assert titles(landing) == REVERSED['score']
+    # #195: the marked row (the first one) moved to Leaving soon.
+    assert titles(landing) == list(REVERSED['score'])[1:]
 
 
 def test_a_posted_unknown_reverse_is_dropped_from_the_redirect(app, conn, client):

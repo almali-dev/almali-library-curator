@@ -135,7 +135,7 @@ def test_every_candidate_row_button_describes_its_own_title(app, client, conn):
     heat = seed_item(conn, library, "12", "Heat", rating=7.0)
     snapshot(app, [displayed(tenet, "Tenet", MOVIE_SIZE),
                    displayed(heat, "Heat", MOVIE_SIZE)])
-    # One row carries an open removal, so it offers Undo beside Keep forever.
+    # One row carries an open removal: #195 lists it in Leaving soon instead.
     seed_library(conn, "2", "Shows")
     engine = LifecycleEngine(conn, settings=app.config["SETTINGS"],
                              clock=lambda: datetime.now(timezone.utc))
@@ -143,11 +143,8 @@ def test_every_candidate_row_button_describes_its_own_title(app, client, conn):
 
     html = client.get("/?tab=candidates&lang=en").get_data(as_text=True)
 
-    assert_each_row_describes_its_own_title(html, {"Tenet": "Tenet", "Heat": "Heat"})
-    tenet_row = next(row for row in rows_of(html) if title_of(row) == "Tenet")
+    assert_each_row_describes_its_own_title(html, {"Heat": "Heat"})
     # The words are unchanged: only the description is new.
-    assert {button["words"] for button in buttons_of(tenet_row)} == {
-        EN["action.keep_forever"], EN["action.undo"]}
     heat_row = next(row for row in rows_of(html) if title_of(row) == "Heat")
     assert {button["words"] for button in buttons_of(heat_row)} == {
         EN["action.keep_forever"], EN["action.mark"]}

@@ -343,7 +343,8 @@ def test_a_row_action_returns_to_the_same_sorted_view(app, conn, client):
     assert 'sort=rating' in location and 'tab=candidates' in location
     landing = client.get(location.split('#')[0]).get_data(as_text=True)
     assert active_sort(landing) == 'rating'
-    assert titles(landing) == list(EXPECTED['rating'])
+    # #195: the marked row (the first one) moved to Leaving soon.
+    assert titles(landing) == list(EXPECTED['rating'])[1:]
 
 
 # -- translated, named and large enough to press ------------------------------

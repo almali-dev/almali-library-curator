@@ -29,6 +29,8 @@ from almali_library_curator.plex.client import PlexAuthError, PlexError, PlexUna
 from almali_library_curator.protection import ProtectionEngine
 from almali_library_curator.radarr import RadarrAuthError, RadarrClient, RadarrError, RadarrUnavailableError
 from almali_library_curator.scan.pipeline import build_detection
+from almali_library_curator.scan import rows as scan_rows
+from almali_library_curator.detection import text
 from almali_library_curator.sonarr import SonarrAuthError, SonarrClient, SonarrError, SonarrUnavailableError
 from almali_library_curator.tautulli import TautulliAuthError, TautulliClient, TautulliError, TautulliUnavailableError
 from almali_library_curator.tmdb import TmdbAuthError, TmdbClient, TmdbError, TmdbUnavailableError
@@ -203,6 +205,25 @@ def _bounded_number(value, maximum):
     except (TypeError, ValueError):
         return None
     return number if 1 <= number <= maximum else None
+
+
+def _keep(media_item_id, *, kept):
+    """Keep forever (or undo it), then move the row between the lists (#195).
+
+    The owner wants a kept row in Protected at once, not at the next scan, and
+    an undone keep back in Candidates.
+    """
+    conn, settings = get_db(), get_settings()
+    scope = _scope(media_item_id)
+    engine = ProtectionEngine(conn, settings=settings)
+    if kept:
+        engine.keep_forever(scope)
+    else:
+        engine.undo_keep_forever(scope)
+    part = text.reason_part('protection.reason.keep_forever')
+    scan_rows.move_kept_row(conn, scope.media_item_id, scope.unit.value, scope.seasons,
+                            kept=kept, reason=translate(part['key'], settings.locale),
+                            reason_parts=(part,))
 
 
 def _posted_view():
@@ -895,13 +916,12 @@ def register_actions(bp):
 
     @bp.post('/items/<int:media_item_id>/keep-forever')
     def keep_forever(media_item_id):
-        return _perform(lambda: ProtectionEngine(get_db(), settings=get_settings()).keep_forever(
-            _scope(media_item_id)), 'web.flash.keep_forever')
+        return _perform(lambda: _keep(media_item_id, kept=True), 'web.flash.keep_forever')
 
     @bp.post('/items/<int:media_item_id>/undo-keep-forever')
     def undo_keep_forever(media_item_id):
-        return _perform(lambda: ProtectionEngine(get_db(), settings=get_settings()).undo_keep_forever(
-            _scope(media_item_id)), 'web.flash.keep_forever_undone')
+        return _perform(lambda: _keep(media_item_id, kept=False),
+                        'web.flash.keep_forever_undone')
 
     @bp.post('/actions/scan')
     def run_scan():
