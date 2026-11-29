@@ -21,9 +21,11 @@ from test_imdb_links import GB, TITLE_PAGE, candidate_row, page, publish
 TMDB_TENET = 'https://www.themoviedb.org/search?query=Tenet'
 
 
-def card(app, conn, client, lang='en', **fields):
+def card(app, conn, client, lang='en', year=2020, **fields):
     library = seed_library(conn, '1', 'Movies Halloween')
     item = seed_item(conn, library, '11', 'Tenet')
+    conn.execute('UPDATE media_items SET year = ? WHERE id = ?', (year, item))
+    conn.commit()
     row = candidate_row(item, 'Tenet', 10 * GB, imdb_url=TITLE_PAGE)
     row.update(imdb_rating=7.3, tmdb_rating=7.2, tmdb_url=TMDB_TENET)
     row.update(fields)
@@ -55,6 +57,53 @@ def test_the_card_reads_title_meta_ratings_then_reason(app, conn, client):
     # The facts are no longer a column of their own beside the text.
     text_column = re.search(r'<div class="candidate-line-text">(.*)', fragment, re.S).group(1)
     assert 'class="candidate-facts card-meta"' in text_column
+
+
+# -- #193: a larger title with its year, no Ratings label, the reason at the
+#    bottom of the text column, level with the bottom of the poster ----------
+
+def test_the_title_carries_the_year_in_parentheses(app, conn, client):
+    fragment = card(app, conn, client, year=1995)
+
+    title = re.search(r'<h3 class="candidate-title">(.*?)</h3>', fragment, re.S).group(1)
+    assert words(title) == 'Tenet (1995)'
+    assert '<span class="candidate-year">(1995)</span>' in title
+
+
+def test_an_unknown_year_adds_no_parentheses(app, conn, client):
+    fragment = card(app, conn, client, year=None)
+
+    title = re.search(r'<h3 class="candidate-title">(.*?)</h3>', fragment, re.S).group(1)
+    assert words(title) == 'Tenet'
+
+
+def test_the_ratings_group_has_no_visible_label(app, conn, client):
+    fragment = card(app, conn, client)
+
+    label, group = scores_group(fragment)
+    assert label == translate('item.scores', 'en')  # still named for assistive technology
+    assert 'score-group-label' not in group
+    assert translate('item.scores', 'en') not in words(group)
+
+
+def test_the_reason_closes_the_text_column(app, conn, client):
+    fragment = card(app, conn, client)
+
+    text_column = re.search(r'<div class="candidate-line-text">(.*?)</div>\s*</div>\s*<div class="row-actions">',
+                            fragment, re.S).group(1)
+    foot = re.search(r'<div class="card-foot">(.*?)</div>\s*$', text_column, re.S)
+    assert foot, text_column[-400:]
+    assert 'class="candidate-reason' in foot.group(1)
+
+
+def test_the_css_pushes_the_reason_to_the_bottom_and_enlarges_the_title():
+    from pathlib import Path
+    css = (Path(__file__).resolve().parents[2] / 'almali_library_curator/static/css/hud.css').read_text()
+    rule = lambda selector: re.search(r'^' + re.escape(selector) + r' \{([^}]*)\}', css, re.M)
+    assert 'margin-top: auto' in rule('.card-foot').group(1)
+    assert 'flex-direction: column' in rule('.candidate-line-text').group(1)
+    assert 'align-self: stretch' in rule('.candidate-line-text').group(1)
+    assert 'font-size: 1.125rem' in rule('.candidate-title').group(1)
 
 
 def test_the_meta_line_names_the_library_size_and_disk_with_readable_labels(app, conn, client):

@@ -137,7 +137,7 @@
       {{ candidate_row(dict(media_item_id=item.media_item_id, kind=item.unit, title=item.title, reason=reason_text(item.reason_parts, item.reason), size=item.size_bytes|size,
                             disk=item.disk, rating=item.rating, rating_source=item.rating_source,
                             season_count=item.season_count, episode_count=item.episode_count,
-                            thumb=item.thumb, has_poster=item.has_poster, imdb_url=item.imdb_url, imdb_rating=item.imdb_rating, tmdb_url=item.tmdb_url, tmdb_rating=item.tmdb_rating, library=item.library_title,
+                            thumb=item.thumb, has_poster=item.has_poster, imdb_url=item.imdb_url, imdb_rating=item.imdb_rating, tmdb_url=item.tmdb_url, tmdb_rating=item.tmdb_rating, library=item.library_title, year=item.year,
                             warning=model.warnings.get(item.unit), state=state), actions, anchor, show_disk=unraid) }}
     {% else %}
       {# S5: an empty list says whether the library was ever analysed, and
@@ -178,7 +178,7 @@
             <div class="card-badges">{{ state_badge(item.state if item.state in ('marked', 'removal_failed', 'unreadable') else 'leaving_soon') }}</div>
             {# #148 S1: the title carries the id its row action describes itself with. #}
             <div class="candidate-title-line" id="{{ anchor }}-title">
-              <h3 class="candidate-title">{{ item.title }}</h3>
+              <h3 class="candidate-title">{{ item.title }}{% if item.year %} <span class="candidate-year">({{ item.year }})</span>{% endif %}</h3>
             </div>
             {# #190: the same meta line and ratings group as every other card. #}
             {{ card_meta(item.size_bytes|size, item.disk, item.library_title, unraid) }}
@@ -220,7 +220,7 @@
             {{ poster(item.media_item_id, item.has_poster) }}
             <div class="candidate-line-text">
               {{ state_badge('cancelled') }}
-              <h3 class="candidate-title">{{ item.title }}</h3>
+              <h3 class="candidate-title">{{ item.title }}{% if item.year %} <span class="candidate-year">({{ item.year }})</span>{% endif %}</h3>
               {{ imdb_link(item.imdb_url, item.title, item.imdb_rating, item.tmdb_url, item.tmdb_rating) }}
               {# #47: the view already rendered it in the reader's language. #}
               <p class="candidate-reason text-muted">{{ item.cancel_reason or '' }}</p>
@@ -251,7 +251,7 @@
       {{ candidate_row(dict(media_item_id=item.media_item_id, kind=item.unit, title=item.title, reason=reason_text(item.protection_reason_parts, item.protection_reason), size=item.size_bytes|size,
                             disk=item.disk, rating=item.rating, rating_source=item.rating_source,
                             season_count=item.season_count, episode_count=item.episode_count,
-                            thumb=item.thumb, has_poster=item.has_poster, imdb_url=item.imdb_url, imdb_rating=item.imdb_rating, tmdb_url=item.tmdb_url, tmdb_rating=item.tmdb_rating, library=item.library_title,
+                            thumb=item.thumb, has_poster=item.has_poster, imdb_url=item.imdb_url, imdb_rating=item.imdb_rating, tmdb_url=item.tmdb_url, tmdb_rating=item.tmdb_rating, library=item.library_title, year=item.year,
                             warning=model.warnings.get(item.unit)), actions, anchor, show_disk=unraid) }}
     {% else %}
       {{ empty_state('empty.protected', 'shield') }}

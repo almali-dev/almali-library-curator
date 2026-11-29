@@ -152,7 +152,6 @@
    the IMDb and TMDB buttons. ``show_plex`` is false where no rating is read. #}
 {% macro score_group(title, rating=none, rating_source=none, imdb_url=none, imdb_rating=none, tmdb_url=none, tmdb_rating=none, show_plex=true) -%}
   <div class="score-group" role="group" aria-label="{{ t('item.scores') }}">
-    <span class="score-group-label" aria-hidden="true">{{ t('item.scores') }}</span>
     {% if show_plex %}
       {% if rating is not none %}
         {% set score = '%.1f'|format(rating) if rating is number else rating %}
@@ -191,15 +190,16 @@
         {# #148 S1: the element around the title is only the title, so a row
            action can point at it and be told which row it acts on. #}
         <div class="candidate-title-line"{% if anchor %} id="{{ anchor }}-title"{% endif %}>
-          <h3 class="candidate-title">{{ item.title }}</h3>
+          <h3 class="candidate-title">{{ item.title }}{% if item.year|default(none) %} <span class="candidate-year">({{ item.year }})</span>{% endif %}</h3>
         </div>
         {{ card_meta(item.size, item.disk, item.library|default(none), show_disk) }}
         {{ score_group(item.title, item.rating, item.rating_source, item.imdb_url|default(none), item.imdb_rating|default(none), item.tmdb_url|default(none), item.tmdb_rating|default(none)) }}
-        <p class="candidate-reason text-muted">{{ item.reason }}</p>
         {% if item.episode_count is defined and item.episode_count is not none %}
           <p class="candidate-scope text-muted">{% if item.kind == 'series' %}{{ t('item.scope.whole_series') }} · {{ t(plural(item.season_count or 0, 'item.scope.seasons'), count=item.season_count or 0) }} · {% endif %}{{ t(plural(item.episode_count, 'item.scope.episodes'), count=item.episode_count) }}</p>
         {% endif %}
         {{ redownload_warning(item.warning) }}
+        {# #193: the reason closes the column, level with the bottom of the poster. #}
+        <div class="card-foot"><p class="candidate-reason text-muted">{{ item.reason }}</p></div>
       </div>
     </div>
     {{ row_actions(actions, describedby=(anchor ~ '-title') if anchor else none) }}

@@ -363,9 +363,13 @@ def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
     items = tuple(item for item in (_item(row) for row in rows) if item is not None)
     if kind == 'candidate':
         items = _with_kept_forever(conn, items)
-    # #183: the library each card names, read once for the page.
-    titles = scan_rows.library_titles(conn, (item.media_item_id for item in items))
-    items = tuple(replace(item, library_title=titles.get(item.media_item_id))
+    # #183/#193: the library each card names and the year after its title,
+    # each read once for the page.
+    ids = [item.media_item_id for item in items]
+    titles = scan_rows.library_titles(conn, ids)
+    years = scan_rows.item_years(conn, ids)
+    items = tuple(replace(item, library_title=titles.get(item.media_item_id),
+                          year=years.get(item.media_item_id))
                   for item in items)
     return ItemsView(items, scan_rows.category_counts(conn, kind, settings=settings,
                                                       scope=scope, type_=chosen_type,
@@ -542,6 +546,7 @@ def _leaving_item(conn, request, clock, locale, *, item, episodes):
                        tmdb_rating=item['tmdb_rating'] if item else None,
                        tmdb_url=tmdb_url(item['title']) if item else None,
                        library_title=item['library_title'] if item else None,
+                       year=item['year'] if item else None,
                        library_key=(str(item['library_key'])
                                     if item and item['library_key'] is not None else None))
 

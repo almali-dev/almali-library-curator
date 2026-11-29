@@ -9,6 +9,15 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- A larger card title with its year, no Ratings label, and the reason at the
+  bottom (#193). The title is somewhat larger and ends with the item's year
+  in parentheses, for example "Hacks (2021)" (no parentheses when Plex has no
+  year). The ratings group no longer shows a visible "Ratings" label; it keeps
+  its accessible name. The reason sentence closes the text column, level with
+  the bottom of the poster.
+
 ## [0.60.0] - 2026-11-29
 
 ### Changed
