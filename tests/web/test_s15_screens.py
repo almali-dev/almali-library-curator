@@ -64,10 +64,13 @@ def test_a_switched_off_radarr_is_flagged_on_every_movie_row(app, client, conn, 
     settings = configure(app, monkeypatch, radarr_deletes=False)
     library = seed_library(conn, '1', 'Movies')
     marked = seed_item(conn, library, '11', 'Tenet')
+    # #195: the marked movie is listed in Leaving soon; Heat stays a candidate.
+    heat = seed_item(conn, library, '12', 'Heat')
     LifecycleEngine(conn, settings=settings, clock=lambda: NOW,
                     collections=FakeCollections()).mark_for_removal(make_candidate(marked, '11', 'Tenet'))
     conn.commit()
-    scan_with(app, settings, [row(marked, 'Tenet', 'movie'), row(99, 'Some Show', 'series')])
+    scan_with(app, settings, [row(marked, 'Tenet', 'movie'), row(heat, 'Heat', 'movie'),
+                              row(99, 'Some Show', 'series')])
 
     candidates = text(client.get('/'))
     leaving = text(client.get('/?tab=leaving_soon'))

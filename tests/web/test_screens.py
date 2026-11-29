@@ -114,15 +114,18 @@ def test_a_dry_run_snapshot_is_labelled_as_what_would_happen(app, client):
     assert 'Dry run · would happen' in text(client.get('/'))
 
 
-def test_a_marked_candidate_offers_undo_instead_of_mark(app, client, conn):
+def test_a_marked_candidate_moves_to_leaving_soon(app, client, conn):
+    """#195: a marked row leaves Candidates; Leaving soon offers Keep it."""
     library = seed_library(conn, '1', 'Movies')
     identifier = seed_item(conn, library, '11', 'Tenet')
     request = LifecycleEngine(conn, settings=app.config['SETTINGS'], clock=lambda: datetime.now(timezone.utc)).mark_for_removal(
         make_candidate(identifier, '11', 'Tenet'), marked_by='owner')
     snapshot(app, [row(identifier, 'Tenet', GB)])
     actions = [(action, label) for action, _, label in forms(client.get('/'))]
-    assert (f'/requests/{request.id}/undo', 'Undo') in actions
     assert (f'/items/{identifier}/mark', 'Mark for removal') not in actions
+    assert (f'/requests/{request.id}/undo', 'Undo') not in actions
+    leaving = [(action, label) for action, _, label in forms(client.get('/?tab=leaving_soon'))]
+    assert (f'/requests/{request.id}/keep', 'Keep it') in leaving
 
 
 def test_leaving_soon_shows_days_left_keep_it_and_cancelled_reasons(app, client, conn):

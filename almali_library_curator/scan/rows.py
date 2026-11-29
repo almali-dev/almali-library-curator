@@ -199,6 +199,23 @@ def _type_filter(type_) -> tuple[str, tuple]:
     return f"r.unit IN ({', '.join('?' for _ in units)})", units
 
 
+#: #195: a candidate row whose exact scope (item, unit and set of seasons) has
+#: an open removal request. It is listed in Leaving soon instead, and stays
+#: out of Candidates after later scans too: the detection does not read the
+#: removal requests, so the next scan publishes the row as a candidate again.
+_MARKED = (
+    "EXISTS (SELECT 1 FROM removal_requests rr"
+    " JOIN candidates cand ON cand.id = rr.candidate_id"
+    " WHERE rr.media_item_id = r.media_item_id"
+    " AND rr.state NOT IN ('cancelled', 'deleted')"
+    " AND json_extract(cand.facts, '$.unit') = r.unit"
+    " AND (SELECT group_concat(value, ',') FROM"
+    "      (SELECT value FROM json_each(cand.facts, '$.seasons') ORDER BY value))"
+    "  IS (SELECT group_concat(value, ',') FROM"
+    "      (SELECT value FROM json_each(r.seasons) ORDER BY value)))"
+)
+
+
 def _library_filter(library) -> tuple[str, tuple]:
     """The library filter (#183): the rows of one Plex library, by its key."""
     if not library or library == 'all':
@@ -212,7 +229,9 @@ def _filters(category, type_, kind: str, library=None) -> tuple[str, tuple]:
     by_category, category_params = _category_filter(category, kind)
     by_type, type_params = _type_filter(type_)
     by_library, library_params = _library_filter(library)
-    return (f'{by_category} AND {by_type} AND {by_library}',
+    # #195: a marked candidate is listed in Leaving soon, not here.
+    marked = f' AND NOT {_MARKED}' if kind == 'candidate' else ''
+    return (f'{by_category} AND {by_type} AND {by_library}{marked}',
             (*category_params, *type_params, *library_params))
 
 
@@ -380,10 +399,43 @@ def totals(conn, *, settings=None,
            scope: Scope | None = None) -> dict[str, tuple[int, int]]:
     """Count and bytes of every kind in scope, in one query."""
     scope = scope if scope is not None else Scope(conn, settings)
-    predicate, params = scope.predicate()
+    predicate, params = scope.predicate(prefix='r.')
     return {row[0]: (int(row[1]), int(row[2])) for row in conn.execute(
-        'SELECT kind, COUNT(*), COALESCE(SUM(size_bytes), 0) FROM scan_rows'
-        f' WHERE {predicate} GROUP BY kind', params)}
+        'SELECT r.kind, COUNT(*), COALESCE(SUM(r.size_bytes), 0) FROM scan_rows r'
+        f" WHERE {predicate} AND NOT (r.kind = 'candidate' AND {_MARKED})"
+        ' GROUP BY r.kind', params)}
+
+
+def move_kept_row(conn, media_item_id: int, unit: str, seasons, *, kept: bool,
+                  reason: str = '', reason_parts=()) -> int:
+    """#195: move the published row of exactly this scope between the lists.
+
+    Keep forever moves the candidate row to Protected at once, with the
+    protection reason the next scan will give it; undoing the keep moves a
+    kept row back to Candidates. Only the cached rows move: the next scan
+    publishes the same result from the protections. Returns how many rows
+    moved.
+    """
+    wanted = sorted(set(int(number) for number in seasons))
+    source, target = ('candidate', 'protected') if kept else ('protected', 'candidate')
+    moved = []
+    for row in conn.execute(
+            'SELECT id, seasons, protection_kind FROM scan_rows'
+            ' WHERE kind = ? AND media_item_id = ? AND unit = ?',
+            (source, media_item_id, unit)):
+        stored = sorted(set(int(number) for number in json.loads(row[1] or '[]')))
+        if stored == wanted and (kept or row[2] == 'keep_forever'):
+            moved.append(int(row[0]))
+    for row_id in moved:
+        conn.execute(
+            'UPDATE scan_rows SET kind = ?, protection_kind = ?, protection_reason = ?,'
+            ' protection_reason_parts = ? WHERE id = ?',
+            (target, 'keep_forever' if kept else None, reason if kept else None,
+             json.dumps(list(reason_parts)) if kept else None, row_id))
+        conn.execute('UPDATE scan_row_categories SET kind = ? WHERE scan_row_id = ?',
+                     (target, row_id))
+    conn.commit()
+    return len(moved)
 
 
 def protection_kinds(conn, *, settings=None,
