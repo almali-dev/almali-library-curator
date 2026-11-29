@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-11-29
+
 ### Added
 
 - The Library lists filter by type (#176): All, Movies, Series or Seasons,
