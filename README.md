@@ -86,9 +86,11 @@ every result shown in place with its reason, size, disk and rating.
   soon row says the date its files go and how many files that is.
 - **Sorted the way you need it**: the Candidates, Protected and Leaving soon
   lists sort by size (largest first), age (added longest ago), rating (lowest
-  first) or time without plays (longest first). The choice lives in the `sort`
-  parameter of the link, so a refresh, a shared link, the pager and the return
-  from a row action all rebuild the same list. Candidates and Protected open
+  first), time without plays (longest first) or score (the IMDb score, else
+  the TMDB one, best first). A Reverse order button flips any of them (newest
+  first, smallest first...), with unknown values still last. The choice lives
+  in the `sort` and `reverse` parameters of the link, so a refresh, a shared
+  link, the pager and the return from a row action all rebuild the same list. Candidates and Protected open
   by size; Leaving soon opens by the soonest deletion date, as it always did.
 - **Only the type you want**: each list filters to all, movies, series or
   seasons, with a count per type. The choice lives in the `type` parameter,

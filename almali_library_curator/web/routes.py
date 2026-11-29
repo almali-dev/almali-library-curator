@@ -141,6 +141,21 @@ def _type_args(type_):
     return {'type': type_} if type_ in LIBRARY_TYPES and type_ != 'all' else {}
 
 
+@bp.app_template_global('reverse_args')
+def _reverse_args(reverse):
+    """The direction query of a Library link (#177): only a reversed sort."""
+    return {'reverse': 1} if reverse else {}
+
+
+@bp.app_template_global('query_args')
+def _query_args(*parts):
+    """The query parts of one link merged, for a single ``**`` in a call."""
+    merged = {}
+    for part in parts:
+        merged.update(part)
+    return merged
+
+
 @bp.app_template_global('row_anchor')
 def _row_anchor(kind, identifier, unit=None, seasons=()):
     """The id of one rendered row (#63): where its action returns to.
@@ -156,10 +171,11 @@ def _row_anchor(kind, identifier, unit=None, seasons=()):
 
 
 @bp.app_template_global('row_view_fields')
-def _row_view_fields(tab, category='all', items=None, sort=None, type_=None):
+def _row_view_fields(tab, category='all', items=None, sort=None, type_=None, reverse=None):
     """The hidden fields a row action posts back (#63).
 
-    The tab, the category filter, the sort (#134), the type (#176) and, past
+    The tab, the category filter, the sort (#134) and its direction (#177),
+    the type (#176) and, past
     the first page,
     the page and the page size the owner asked for: the redirect then
     rebuilds this exact view instead of sending them to Candidates/All at
@@ -176,6 +192,9 @@ def _row_view_fields(tab, category='all', items=None, sort=None, type_=None):
     if type_ is None:
         type_ = getattr(items, 'type', None)
     fields.update(_type_args(type_))
+    if reverse is None:
+        reverse = getattr(items, 'reverse', False)
+    fields.update(_reverse_args(reverse))
     if items is not None and items.page != 1:
         fields['page'] = items.page
     if items is not None and items.page_size != LIBRARY_PAGE_SIZE:
@@ -194,8 +213,10 @@ def library():
     # #176: the type the owner asked for; an unknown one shows every type.
     type_ = request.args.get('type') or 'all'
     type_ = type_ if type_ in LIBRARY_TYPES else 'all'
+    # #177: only reverse=1 reverses the sort; any other value keeps it.
+    reverse = request.args.get('reverse') == '1'
     model = library_view(get_db(), get_settings(), tab=tab, category=category,
-                         sort=sort, type_=type_, locale=_locale(),
+                         sort=sort, type_=type_, reverse=reverse, locale=_locale(),
                          page=request.args.get('page', default=1, type=int),
                          per_page=request.args.get('per_page', default=LIBRARY_PAGE_SIZE,
                                                    type=int))
@@ -209,7 +230,7 @@ def library():
                      for item in model.leaving_soon.items if not item.unreadable}
     return render_template('web/library.html', model=model, category=category,
                            sort=sort, candidate_sorts=LIBRARY_SORTS,
-                           type_filter=type_, library_types=LIBRARY_TYPES,
+                           type_filter=type_, library_types=LIBRARY_TYPES, reverse=reverse,
                            leaving_sorts=LEAVING_SORTS, open_requests=open_requests,
                            scope_key=_scope_key, scan=scan, checklist=checklist)
 

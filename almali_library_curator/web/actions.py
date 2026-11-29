@@ -223,6 +223,9 @@ def _posted_view():
     type_ = request.form.get('type', '')
     if type_ in ROW_TYPES:
         params['type'] = type_
+    # #177: a reversed sort travels as reverse=1, and nothing else does.
+    if request.form.get('reverse', '') == '1':
+        params['reverse'] = 1
     page = _bounded_number(request.form.get('page'), ROW_MAX_PAGE)
     if page is not None:
         params['page'] = page

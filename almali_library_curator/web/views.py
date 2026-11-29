@@ -313,7 +313,8 @@ def _fill_tmdb_urls(conn, rows) -> None:
 
 
 def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
-               settings=None, facts=None, sort=None, scope=None, type_=None) -> ItemsView:
+               settings=None, facts=None, sort=None, scope=None, type_=None,
+               reverse=False) -> ItemsView:
     """One page of one kind of scan row, counted and ordered in SQL."""
     facts = facts if facts is not None else _Page(conn, settings)
     scope = scope if scope is not None else scan_rows.Scope(conn, settings)
@@ -327,7 +328,7 @@ def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
     number = min(max(1, int(page or 1)), pages)
     rows = scan_rows.page_rows(conn, kind, category=category, limit=size,
                                offset=(number - 1) * size, settings=settings,
-                               sort=chosen, scope=scope, type_=chosen_type)
+                               sort=chosen, scope=scope, type_=chosen_type, reverse=reverse)
     _fill_tmdb_urls(conn, rows)
     items = tuple(item for item in (_item(row) for row in rows) if item is not None)
     return ItemsView(items, scan_rows.category_counts(conn, kind, settings=settings,
@@ -335,7 +336,8 @@ def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
                      _would(facts.run), facts.run, number, size, pages, total,
                      number < pages, number > 1, chosen, chosen_type,
                      scan_rows.type_counts(conn, kind, category=category,
-                                           settings=settings, scope=scope))
+                                           settings=settings, scope=scope),
+                     reverse)
 
 
 def _tab_view(kind, totals, facts, per_page, *, conn=None, scope=None,
@@ -512,7 +514,7 @@ def _moment(value) -> float | None:
     return instant.timestamp()
 
 
-def _leaving_sort_key(item, sort):
+def _leaving_sort_key(item, sort, reverse=False):
     """What one Leaving soon row sorts on, and where a missing value goes.
 
     A row the screen could not read at all has no facts to order: it follows
@@ -521,21 +523,33 @@ def _leaving_sort_key(item, sort):
     engine's reference (the last play, else the added date) and puts a
     never-played or unknown row first, so a missing instant never passes as
     a long time without plays.
+
+    #177: ``reverse`` flips the value, never where a missing one goes: it
+    still sorts last (a never-played row, the one played longest ago, too).
+    Score reads the IMDb score, else the TMDB score, best first.
     """
     title = (0, item.title, item.media_item_id, item.id)
+    sign = -1 if reverse else 1
     if item.unreadable:
-        return (1, 0, 0.0, *title)
+        return (1, 0, 0, 0.0, *title)
     if sort == 'size':
-        return (0, 0, -item.size_bytes, *title)
-    if sort == 'age':
-        added = _moment(item.added_at)
-        return (0, added is None, 0.0 if added is None else added, *title)
-    if sort == 'rating':
-        rating = item.rating
-        return (0, rating is None, 0.0 if rating is None else rating, *title)
+        return (0, 0, 0, -sign * item.size_bytes, *title)
+    if sort in ('age', 'rating', 'score'):
+        if sort == 'age':
+            value = _moment(item.added_at)
+        elif sort == 'rating':
+            value = item.rating
+        else:
+            value = item.imdb_rating if item.imdb_rating is not None else item.tmdb_rating
+            # The best score first: the natural direction is descending.
+            value = None if value is None else -value
+        return (0, 0, value is None, 0.0 if value is None else sign * value, *title)
     never_played = item.last_played_at is None
     reference = _moment(item.added_at if never_played else item.last_played_at)
-    return (0, 0 if never_played else 1,
+    if reverse:
+        return (0, 1 if never_played else 0, reference is None,
+                0.0 if reference is None else -reference, *title)
+    return (0, 0 if never_played else 1, 0,
             0.0 if reference is None else reference, *title)
 
 
@@ -589,7 +603,7 @@ def _leaving_items(conn, rows, requests, clock, locale, episodes):
 
 
 def leaving_soon_view(conn, settings, *, clock=now, facts=None, locale=None,
-                      sort=None, cancelled=True) -> LeavingView:
+                      sort=None, cancelled=True, reverse=False) -> LeavingView:
     """The Leaving soon screen of one request.
 
     #148 S1: one joined statement reads every open request with its scope
@@ -626,10 +640,14 @@ def leaving_soon_view(conn, settings, *, clock=now, facts=None, locale=None,
         # The current order (the soonest deletion date) is the SQL order the
         # rows already arrive in; any other one is sorted here, in Python.
         open_items = tuple(sorted(open_items,
-                                  key=lambda item: _leaving_sort_key(item, chosen)))
+                                  key=lambda item: _leaving_sort_key(item, chosen, reverse)))
+    elif reverse:
+        # #177: the latest deletion first; an unreadable request still last.
+        open_items = (tuple(item for item in reversed(open_items) if not item.unreadable)
+                      + tuple(item for item in open_items if item.unreadable))
     cancelled_items = _leaving_items(conn, recent, recent_requests,
                                      clock, locale, episodes)
-    return LeavingView(open_items, cancelled_items, chosen)
+    return LeavingView(open_items, cancelled_items, chosen, reverse=reverse)
 
 
 def summary_view(conn, settings, *, clock=now, facts=None) -> SummaryView:
@@ -1242,7 +1260,7 @@ def _leaving_by_type(leaving: LeavingView, type_) -> LeavingView:
 
 def library_view(conn, settings, *, tab='candidates', category=None, clock=now,
                  locale=None, page=1, per_page=LIBRARY_PAGE_SIZE, sort=None,
-                 type_=None) -> LibraryView:
+                 type_=None, reverse=False) -> LibraryView:
     """The Library screen, with only the tab the owner asked for built (#48).
 
     The candidate and protected tables read one page of the cached scan rows
@@ -1259,17 +1277,17 @@ def library_view(conn, settings, *, tab='candidates', category=None, clock=now,
     if tab == 'candidates':
         candidates = _page_view(conn, 'candidate', category=category, page=page,
                                 per_page=per_page, settings=settings, facts=facts, sort=sort,
-                                scope=scope, type_=type_)
+                                scope=scope, type_=type_, reverse=reverse)
     if tab == 'protected':
         protected = _page_view(conn, 'protected', page=page, per_page=per_page,
                                settings=settings, facts=facts, sort=sort, scope=scope,
-                               type_=type_)
+                               type_=type_, reverse=reverse)
     candidates = candidates or _tab_view('candidate', totals, facts, per_page,
                                          conn=conn, scope=scope, type_=type_)
     protected = protected or _tab_view('protected', totals, facts, per_page,
                                        conn=conn, scope=scope, type_=type_)
     leaving = leaving_soon_view(conn, settings, clock=clock, facts=facts, locale=locale,
-                                sort=sort, cancelled=tab == 'leaving_soon')
+                                sort=sort, cancelled=tab == 'leaving_soon', reverse=reverse)
     # The summary counts every open removal; the list shows the chosen type.
     summary = _summary(conn, settings, totals, leaving, facts.run, scope=scope)
     return LibraryView(summary, candidates, protected, _leaving_by_type(leaving, type_),

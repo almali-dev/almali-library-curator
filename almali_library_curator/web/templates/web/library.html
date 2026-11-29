@@ -51,9 +51,9 @@
   </details>
 
   {% set tabs = [
-      dict(id='candidates', href=url_for('web.library', tab='candidates', lang=locale, **dict(sort_args(sort, candidate_sorts), **type_args(type_filter))), label_key='nav.candidates', count=model.candidates.total),
-      dict(id='leaving_soon', href=url_for('web.library', tab='leaving_soon', lang=locale, **dict(sort_args(sort, leaving_sorts), **type_args(type_filter))), label_key='nav.leaving_soon', count=model.leaving_soon.items|length),
-      dict(id='protected', href=url_for('web.library', tab='protected', lang=locale, **dict(sort_args(sort, candidate_sorts), **type_args(type_filter))), label_key='nav.protected', count=model.protected.total)] %}
+      dict(id='candidates', href=url_for('web.library', tab='candidates', lang=locale, **query_args(sort_args(sort, candidate_sorts), type_args(type_filter), reverse_args(reverse))), label_key='nav.candidates', count=model.candidates.total),
+      dict(id='leaving_soon', href=url_for('web.library', tab='leaving_soon', lang=locale, **query_args(sort_args(sort, leaving_sorts), type_args(type_filter), reverse_args(reverse))), label_key='nav.leaving_soon', count=model.leaving_soon.items|length),
+      dict(id='protected', href=url_for('web.library', tab='protected', lang=locale, **query_args(sort_args(sort, candidate_sorts), type_args(type_filter), reverse_args(reverse))), label_key='nav.protected', count=model.protected.total)] %}
   {{ tab_bar(tabs, model.tab) }}
   </div>
 
@@ -71,7 +71,7 @@
     {% set types = [] %}
     {% for id in library_types %}
       {% set ignored = types.append(dict(id=id, label_key='type.' ~ id, count=counts.get(id, 0),
-                                         href=url_for('web.library', tab=tab, lang=locale, **dict(extra, **type_args(id))))) %}
+                                         href=url_for('web.library', tab=tab, lang=locale, **query_args(extra, type_args(id), reverse_args(reverse))))) %}
     {% endfor %}
     {{ category_filters(types, active, 'type.label', 'type-filters') }}
   {%- endmacro %}
@@ -82,7 +82,7 @@
     {% set filters = [] %}
     {% for id in ('all', 'stalled_series', 'never_watched', 'cancelled_no_viewers', 'seasons_everyone_finished', 'running_series_finished_seasons', 'movies_not_rewatched') %}
       {% set ignored = filters.append(dict(id=id, label_key='category.' ~ id, count=model.candidates.category_counts.get(id, 0),
-                                           href=url_for('web.library', tab='candidates', category=id, lang=locale, **dict(sort_args(sort, candidate_sorts), **type_args(type_filter))))) %}
+                                           href=url_for('web.library', tab='candidates', category=id, lang=locale, **query_args(sort_args(sort, candidate_sorts), type_args(type_filter), reverse_args(reverse))))) %}
     {% endfor %}
     {{ category_filters(filters, category) }}
     {# #134: the order of the list, chosen here and kept in the URL. #}
@@ -91,7 +91,8 @@
       {% set ignored = sorts.append(dict(id=id, label_key='sort.' ~ id,
                                          href=url_for('web.library', tab='candidates', sort=id, lang=locale, **dict(({'category': category} if category != 'all' else {}), **type_args(type_filter))))) %}
     {% endfor %}
-    {{ sort_filters(sorts, model.candidates.sort) }}
+    {{ sort_filters(sorts, model.candidates.sort, model.candidates.reverse,
+                    url_for('web.library', tab='candidates', lang=locale, **query_args(sort_args(model.candidates.sort, candidate_sorts), ({'category': category} if category != 'all' else {}), type_args(type_filter), reverse_args(not model.candidates.reverse)))) }}
     <p class="helper-line text-muted">{{ t('candidates.helper') }}</p>
     {# #63: every row action posts this view back, so the redirect returns to
        the same tab, filter and page, and to the row it was pressed on. #}
@@ -135,8 +136,9 @@
       {% set ignored = sorts.append(dict(id=id, label_key='sort.' ~ id,
                                          href=url_for('web.library', tab='leaving_soon', sort=id, lang=locale, **type_args(type_filter)))) %}
     {% endfor %}
-    {{ sort_filters(sorts, model.leaving_soon.sort) }}
-    {% set view_fields = row_view_fields(model.tab, sort=model.leaving_soon.sort, type_=model.leaving_soon.type) %}
+    {{ sort_filters(sorts, model.leaving_soon.sort, model.leaving_soon.reverse,
+                    url_for('web.library', tab='leaving_soon', lang=locale, **query_args(sort_args(model.leaving_soon.sort, leaving_sorts), type_args(type_filter), reverse_args(not model.leaving_soon.reverse)))) }}
+    {% set view_fields = row_view_fields(model.tab, sort=model.leaving_soon.sort, type_=model.leaving_soon.type, reverse=model.leaving_soon.reverse) %}
     {% for item in model.leaving_soon.items %}
       {% set anchor = row_anchor('request', item.id) %}
       <article class="candidate-row card leaving-row" id="{{ anchor }}">
@@ -208,7 +210,8 @@
       {% set ignored = sorts.append(dict(id=id, label_key='sort.' ~ id,
                                          href=url_for('web.library', tab='protected', sort=id, lang=locale, **type_args(type_filter)))) %}
     {% endfor %}
-    {{ sort_filters(sorts, model.protected.sort) }}
+    {{ sort_filters(sorts, model.protected.sort, model.protected.reverse,
+                    url_for('web.library', tab='protected', lang=locale, **query_args(sort_args(model.protected.sort, candidate_sorts), type_args(type_filter), reverse_args(not model.protected.reverse)))) }}
     {% set view_fields = row_view_fields(model.tab, category, model.protected) %}
     {% for item in model.protected.items %}
       {% set anchor = row_anchor('item', item.media_item_id, item.unit, item.seasons) %}

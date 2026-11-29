@@ -88,6 +88,8 @@ class ItemsView:
     # #176: the type the rows were filtered to, and the count of every type.
     type: str = DEFAULT_TYPE
     type_counts: dict[str, int] = field(default_factory=dict)
+    # #177: True when the owner reversed the sort.
+    reverse: bool = False
 
 
 @dataclass(frozen=True)
@@ -160,6 +162,8 @@ class LeavingView:
     # type among the open items.
     type: str = DEFAULT_TYPE
     type_counts: dict[str, int] = field(default_factory=dict)
+    # #177: True when the owner reversed the sort.
+    reverse: bool = False
 
 
 @dataclass(frozen=True)
