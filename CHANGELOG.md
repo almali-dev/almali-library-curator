@@ -19,6 +19,8 @@ While pre-1.0, every completed task bumps the minor version (see the
   the pager and a row action. On a phone the type and library buttons share
   one row the owner swipes.
 
+## [0.58.1] - 2026-11-29
+
 ### Fixed
 
 - A kept or marked Candidates row now says so (#182). Keep forever only takes
