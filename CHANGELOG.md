@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.59.2] - 2026-11-29
+
 ### Fixed
 
 - The badge of a row with an open removal says it is for deletion (#188):

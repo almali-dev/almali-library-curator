@@ -11,7 +11,7 @@ This app moves through pre-release versions to a publishable **1.0.0**. Versioni
 
 ## Milestones
 
-Current version: **v0.59.1**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
+Current version: **v0.59.2**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
 
 | Version | ODD task | Status | Content |
 | --- | --- | --- | --- |
@@ -80,6 +80,7 @@ Current version: **v0.59.1**. Next: T17 (field test on the owner's Unraid server
 | `v0.58.1` | Issue #182 | Done | A kept or marked Candidates row shows its state badge until the next scan |
 | `v0.59.0` | Issue #183 | Done | Every card names its Plex library, and the Library lists filter by it |
 | `v0.59.1` | Issue #186 | Done | A dry run keeps what it read from Plex, so Keep forever, Mark and the library filter work in dry run |
+| `v0.59.2` | Issue #188 | Done | The marked badge says it is for deletion: A eliminar / Per eliminar / To delete |
 | `v1.0.0` | T15 | Planned | Release verification — **first publishable release** |
 
 **T11b** (split from T11) shipped as v0.20.0. **T14a** (repository ready to publish: README, changelog, licence, security policy, contributing guide and templates; pulled forward from T14) shipped inside v0.16.0 and takes no number of its own.
