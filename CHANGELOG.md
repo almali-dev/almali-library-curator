@@ -9,6 +9,20 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- A dry run keeps what it read from Plex, so Keep forever, Mark for removal and
+  the library filter work in dry run (#186). A dry run used to run every step
+  in a private copy of the database, so an install that had only ever run dry
+  runs never stored a single item: every Keep forever or Mark answered "That
+  item or season selection is not valid", and the cards had no library. Now
+  the sync and the enrichment write what they read (libraries, items,
+  episodes, versions, users, plays, disk sets, TMDB answers) exactly as a live
+  run does. Detection, re-check and deletion still run on a private copy, so
+  nothing a dry run decides reaches the store, and it never deletes a file or
+  writes to Plex, Radarr or Sonarr. Upgrade note: the first scan after the
+  upgrade stores the library, so Keep forever and Mark work once it finishes.
+
 ## [0.59.0] - 2026-11-29
 
 ### Added

@@ -85,6 +85,11 @@ def last_scan(conn):
     return labels
 
 
+#: The steps a dry run runs on its private copy (#186): the ones that decide.
+#: The sync and the enrichment only store what Plex and the services said.
+_DECIDING_STEPS = frozenset({"detection", "recheck", "deletion"})
+
+
 def _preview_of(conn: sqlite3.Connection) -> sqlite3.Connection:
     """A private copy of the live database, for a dry run to write into (#15).
 
@@ -178,17 +183,26 @@ class ScanRunner:
             ))
         conn = connect(self.settings.database_path)
         preview = None
-        if settings.dry_run:
-            # Sync/enrichment commit internally. A private snapshot allows every
-            # read/compute step without leaking any preview into the live DB.
-            preview = _preview_of(conn)
-            conn.close()
-            conn = preview
         try:
             steps = self.steps_factory(conn, settings, self.clock, self.enrichment_step)
             results = {}
             errors = []
             for name in ("sync", "enrichment", "detection", "recheck", "deletion"):
+                if settings.dry_run and preview is None and name in _DECIDING_STEPS:
+                    # #186: the sync and the enrichment stored what they read,
+                    # as a live run does, so Keep forever, Mark and the library
+                    # filter have items to act on. What the run decides stays in
+                    # a private copy taken now (#15): candidates, protections,
+                    # removal requests and their events never reach the store.
+                    preview = _preview_of(conn)
+                    conn.close()
+                    conn = preview
+                    rebind = steps.get("rebind")
+                    if callable(rebind):
+                        rebind(preview)
+                    else:
+                        steps = self.steps_factory(preview, settings, self.clock,
+                                                   self.enrichment_step)
                 if name == "deletion" and self._deletion_blocked(results):
                     results[name] = {"status": "skipped"}
                     continue
@@ -222,10 +236,11 @@ class ScanRunner:
     def _keep_fact_cache(self, preview: sqlite3.Connection) -> None:
         """Carry the TMDB answers a dry run fetched into the live database (#74).
 
-        A dry run stores no scan result, so nothing it read from Plex or
-        computed reaches the live database. A cached TMDB answer is not a
-        result: it is what TMDB said, and dropping it with the private copy
-        would ask TMDB everything again on the next scan. Dry runs are the
+        A dry run stores no decision, so nothing its deciding steps compute
+        reaches the live database (#186: the sync and the enrichment write the
+        store directly). A TMDB answer the detection fetched is not a decision:
+        it is what TMDB said, and dropping it with the private copy would ask
+        TMDB everything again on the next scan. Dry runs are the
         default and the mode a fresh install runs, so that would make the
         cache worthless exactly where it matters (over eight minutes at
         2,500 series). Only ``tmdb_cache`` is ever copied.

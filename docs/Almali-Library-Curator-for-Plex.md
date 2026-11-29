@@ -124,10 +124,14 @@ The final check is the only path to deletion; a failed check, an undo or "Keep i
 - A removal is refused while another library still points at the same Sonarr or Radarr entry, or at one of the files it would delete (the same movie or series indexed by two libraries, or two libraries over one file). Nothing is sent to Sonarr, Radarr or Plex: no file is deleted, the entry is not unmonitored and no import exclusion is added, because that call would take the other copy's files, monitoring and exclusion with it. The item stays in Leaving soon flagged "Removal failed", the card and History name the other library, and the owner decides which copy goes before marking it again. A removal whose entry and files no other curated row uses behaves exactly as before, and a dry run reports the same refusal without sending anything.
 - Cancelling a removal that failed after Sonarr or Radarr was changed (Keep it, Undo, or a re-check exit) first restores the monitoring and removes the import exclusion the failed attempt added. The cancellation claims the removal before it calls the arr, so a retry cannot delete it meanwhile and Keep it is not offered while it runs. If the app stops in the middle, the next scan at least 30 minutes later puts the removal back to "Removal failed" with everything it still has to undo.
 - "Deleted" is shown only after the app confirms the files are gone from disk. A 2xx from Sonarr or Radarr alone is not proof.
-- A dry-run mode does every step except steps 3 and 5 and reports what would happen. It runs on a private copy
-  of the database that carries the same constraints, so a plan it reports is one a live run could execute, and
-  nothing it decides reaches the store: only its report is recorded, plus the cached TMDB answers, which are
-  facts rather than decisions.
+- A dry-run mode does every step except steps 3 and 5 and reports what would happen. The sync and the
+  enrichment store what they read from Plex and the services (libraries, items, episodes, versions, users,
+  plays, disk sets and TMDB answers), exactly as a live run does, so Keep forever, Mark for removal and the
+  library filter work before real deletion is ever turned on (#186). The deciding steps (detection, re-check
+  and deletion) run on a private copy of the database taken after the enrichment, which carries the same
+  constraints, so a plan it reports is one a live run could execute, and nothing it decides reaches the
+  store: no candidate, protection, removal request or event, and no Plex collection change; only its report
+  is recorded, plus the TMDB answers the detection fetched, which are facts rather than decisions.
 
 ## Screens
 

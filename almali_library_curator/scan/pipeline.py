@@ -82,14 +82,25 @@ def default_steps(conn, settings, clock, enrichment_step):
     tautulli = TautulliClient.from_settings(settings) if settings.tautulli_base_url else None
     tmdb = TmdbClient.from_settings(settings) if settings.tmdb_api_token else None
     hostfs = HostFilesystem.from_settings(settings)
-    protection = ProtectionEngine(conn, settings=settings)
-    detection = build_detection(conn, settings, clock, tmdb=tmdb)
-    lifecycle = LifecycleEngine(conn, settings=settings, clock=clock,
-                                collections=plex, protection=protection,
-                                rematcher=DetectionRematcher(detection),
-                                reverter=ArrReverter(radarr=radarr, sonarr=sonarr))
-    executor = DeletionExecutor(lifecycle, sonarr=sonarr, radarr=radarr, plex=plex,
-                                hostfs=hostfs)
+    # The deciding steps' engines, built on the connection they decide on.
+    # #186: a dry run moves them to its private copy after the enrichment
+    # (``rebind``), keeping the detection adapters the enrichment found.
+    deciding: dict = {}
+
+    def bind(work):
+        protection = ProtectionEngine(work, settings=settings)
+        detection = build_detection(work, settings, clock, tmdb=tmdb)
+        if "enrichers" in deciding:
+            detection.enrichers = deciding["enrichers"]
+        lifecycle = LifecycleEngine(work, settings=settings, clock=clock,
+                                    collections=plex, protection=protection,
+                                    rematcher=DetectionRematcher(detection),
+                                    reverter=ArrReverter(radarr=radarr, sonarr=sonarr))
+        deciding.update(conn=work, detection=detection, lifecycle=lifecycle,
+                        executor=DeletionExecutor(lifecycle, sonarr=sonarr, radarr=radarr,
+                                                  plex=plex, hostfs=hostfs))
+
+    bind(conn)
     passed_ids = []
 
     def sync():
@@ -113,15 +124,16 @@ def default_steps(conn, settings, clock, enrichment_step):
         # import optional implementation classes merely to construct a runner.
         enrichers = getattr(summary, "enrichers", None)
         if enrichers is not None:
-            detection.enrichers = enrichers
+            deciding["enrichers"] = enrichers
+            deciding["detection"].enrichers = enrichers
         return counts(summary)
 
     def detect():
-        result = detection.scan_with_protection()
-        return detection_snapshot(conn, result)
+        result = deciding["detection"].scan_with_protection()
+        return detection_snapshot(deciding["conn"], result)
 
     def recheck():
-        report = lifecycle.run_recheck()
+        report = deciding["lifecycle"].run_recheck()
         if report.errors:
             raise RecheckFailed()
         passed_ids[:] = [outcome.request.id for outcome in report.passed]
@@ -132,7 +144,7 @@ def default_steps(conn, settings, clock, enrichment_step):
                               "reason": o.cancel_reason} for o in report.outcomes]}
 
     def delete():
-        report = executor.run_deletions(passed_ids=passed_ids)
+        report = deciding["executor"].run_deletions(passed_ids=passed_ids)
         return {"outcomes": [{"request_id": o.request_id, "status": o.status.value,
                               "size_bytes": o.size_bytes, "freed_bytes": o.freed_bytes,
                               "files": list(o.files), "error": o.error}
@@ -141,4 +153,4 @@ def default_steps(conn, settings, clock, enrichment_step):
 
     return {"sync": sync,
             "enrichment": enrich, "detection": detect, "recheck": recheck,
-            "deletion": delete}
+            "deletion": delete, "rebind": bind}

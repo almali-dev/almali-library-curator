@@ -1,12 +1,15 @@
-"""S8 / #15: a dry run is a private copy, and nothing of it can reach the store.
+"""S8 / #15 / #186: a dry run keeps what it read, and decides only in private.
 
-The preview used to be a full ``conn.backup()`` into memory. Whether that
-stays a copy or becomes something cheaper later, these are the contracts the
-mechanism has to keep: every stored row and the schema version are identical
-before and after, a step that raises leaves the same store behind, a reader
-and a writer on the live database see nothing of the preview while it runs,
-and the only live writes a dry run may make are its own report and the
-deliberately kept TMDB answers (#74).
+#186: a dry run used to run every step in a private copy, so an install that
+only ever ran dry runs never stored one media item, and Keep forever, Mark
+and the library filter had nothing to act on. Owner decision: "Desar la
+còpia de Plex també en simulació". So the sync and the enrichment write what
+they read from Plex and the services to the live database, exactly as a live
+scan does. Detection, recheck and deletion still run on a private copy taken
+after the enrichment: nothing they decide (candidates, protections, removal
+requests and events) reaches the store, a step of theirs that raises leaves
+the same decisions behind, and a reader and a writer on the live database see
+nothing of the preview while it runs. The schema version never changes.
 """
 
 from __future__ import annotations
@@ -24,21 +27,28 @@ from almali_library_curator.scan import ScanRunner
 # external answers it may keep. Everything else is stored state.
 REPORT_TABLES = ("scan_runs", "scan_run_views", "scan_rows", "scan_row_categories",
                  "tmdb_cache")
+# #186: what the sync and the enrichment read, which a dry run now keeps.
+FACT_TABLES = ("libraries", "media_items", "episodes", "media_versions", "users",
+               "play_events", "app_meta")
 
 
-def stored_tables(conn) -> tuple[str, ...]:
+def stored_tables(conn, *, facts: bool = True) -> tuple[str, ...]:
     return tuple(
         row[0] for row in conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table'"
             " AND name NOT LIKE 'sqlite_%' ORDER BY name")
-        if row[0] not in REPORT_TABLES
+        if row[0] not in REPORT_TABLES and (facts or row[0] not in FACT_TABLES)
     )
 
 
-def dump(conn) -> dict:
-    """Every stored row of every table, plus the schema version."""
+def dump(conn, *, facts: bool = True) -> dict:
+    """Every stored row of every table, plus the schema version.
+
+    ``facts=False`` leaves out what the sync and the enrichment read (#186):
+    what is left is what the detection, recheck and deletion decide.
+    """
     tables = {}
-    for table in stored_tables(conn):
+    for table in stored_tables(conn, facts=facts):
         columns = [row["name"] for row in conn.execute(f"PRAGMA table_info({table})")]
         tables[table] = [
             tuple(row) for row in conn.execute(
@@ -119,6 +129,16 @@ def writing_factory(observed: list | None = None, *, raise_in: str | None = None
             return {"cached": 1}
 
         def detection():
+            # The deciding steps write over every decision table, as a plan
+            # that keeps, marks and deletes would.
+            work.execute("INSERT INTO candidates (media_item_id, category, reason, facts)"
+                         " VALUES (1, 'stalled_series', 'Preview', '{}')")
+            work.execute("DELETE FROM protections")
+            work.execute("UPDATE removal_requests SET state = 'deleted'")
+            work.execute("INSERT INTO removal_events (removal_request_id, media_item_id,"
+                         " outcome, title, unit, occurred_at) VALUES (1, 1, 'deleted',"
+                         " 'Preview', 'series', '2026-11-02T00:00:00+00:00')")
+            work.commit()
             if raise_in == "detection":
                 raise RuntimeError("step failed")
             return {"candidates": 0, "candidate_rows": [], "protected": 0}
@@ -129,16 +149,34 @@ def writing_factory(observed: list | None = None, *, raise_in: str | None = None
     return factory
 
 
-def test_a_dry_run_leaves_every_stored_row_and_the_schema_as_it_was(tmp_path):
+def assert_the_sync_facts_were_kept(conn):
+    """What the writing sync read is in the live store, as a live run keeps it."""
+    assert conn.execute("SELECT title FROM media_items WHERE plex_rating_key = '300'"
+                        ).fetchone()[0] == "Film"
+    assert conn.execute("SELECT title FROM libraries WHERE plex_key = '2'"
+                        ).fetchone()[0] == "Movies"
+    assert conn.execute("SELECT title FROM users WHERE plex_user_id = '2'"
+                        ).fetchone()[0] == "Anna"
+    assert conn.execute("SELECT COUNT(*) FROM play_events").fetchone()[0] == 0
+    assert conn.execute("SELECT disk FROM media_items WHERE plex_rating_key = '200'"
+                        ).fetchone()[0] == "preview-disk"
+    assert conn.execute("SELECT value FROM app_meta WHERE key = 'preview'"
+                        ).fetchone()[0] == "yes"
+
+
+def test_a_dry_run_keeps_what_it_read_and_none_of_what_it_decided(tmp_path):
     settings = settings_for(tmp_path)
     conn = init_db(settings.database_path)
     try:
         seed(conn)
-        before = dump(conn)
+        before = dump(conn, facts=False)
         report = ScanRunner(settings, steps_factory=writing_factory()).run("manual")
 
         assert (report.status, report.mode) == ("finished", "dry_run")
-        assert dump(conn) == before
+        assert_the_sync_facts_were_kept(conn)
+        # Candidates, protections, removal requests and events, and the schema
+        # version, are exactly as they were: the plan stayed private.
+        assert dump(conn, facts=False) == before
         # The product of the run is recorded, and only the product: the report
         # the Library shows, and the TMDB answer #74 keeps on purpose.
         assert conn.execute("SELECT COUNT(*) FROM scan_runs").fetchone()[0] == 2
@@ -150,20 +188,39 @@ def test_a_dry_run_leaves_every_stored_row_and_the_schema_as_it_was(tmp_path):
         conn.close()
 
 
-def test_a_dry_run_that_raises_midway_leaves_the_store_untouched(tmp_path):
+def test_an_enrichment_that_raises_keeps_the_sync_and_decides_nothing(tmp_path):
     settings = settings_for(tmp_path)
     conn = init_db(settings.database_path)
     try:
         seed(conn)
-        before = dump(conn)
+        before = dump(conn, facts=False)
         report = ScanRunner(
             settings, steps_factory=writing_factory(raise_in="enrichment")).run("manual")
 
         assert report.status == "failed"
         assert report.steps["enrichment"] == {"status": "failed", "error": "RuntimeError"}
-        assert dump(conn) == before
-        # Not even the step's cache write is kept when the step raised.
+        # The sync committed what it read before the enrichment raised, as a
+        # live run does; the enrichment raised before its cache write.
+        assert_the_sync_facts_were_kept(conn)
         assert conn.execute("SELECT COUNT(*) FROM tmdb_cache").fetchone()[0] == 0
+        assert dump(conn, facts=False) == before
+    finally:
+        conn.close()
+
+
+def test_a_detection_that_raises_after_writing_leaves_the_decisions_untouched(tmp_path):
+    settings = settings_for(tmp_path)
+    conn = init_db(settings.database_path)
+    try:
+        seed(conn)
+        before = dump(conn, facts=False)
+        report = ScanRunner(
+            settings, steps_factory=writing_factory(raise_in="detection")).run("manual")
+
+        assert report.status == "failed"
+        assert report.steps["detection"] == {"status": "failed", "error": "RuntimeError"}
+        assert_the_sync_facts_were_kept(conn)
+        assert dump(conn, facts=False) == before
     finally:
         conn.close()
 
@@ -181,7 +238,9 @@ def test_a_reader_and_a_writer_see_nothing_of_the_preview_while_it_runs(tmp_path
     seen: list[dict] = []
 
     def factory(work, loaded, clock, enrichment):
-        def sync():
+        # #186: the sync writes the live store; the preview belongs to the
+        # deciding steps, so the probe runs from the detection.
+        def detection():
             work.execute("INSERT INTO media_items (library_id, plex_rating_key, title,"
                          " item_type) VALUES (1, '999', 'Preview only', 'movie')")
             work.execute("UPDATE app_meta SET value = 'preview' WHERE key = 'sources_disks_v1'")
@@ -207,7 +266,7 @@ def test_a_reader_and_a_writer_see_nothing_of_the_preview_while_it_runs(tmp_path
                 probe.close()
             return {}
 
-        return {"sync": sync, "enrichment": lambda: {}, "detection": lambda: {},
+        return {"sync": lambda: {}, "enrichment": lambda: {}, "detection": detection,
                 "recheck": lambda: {}, "deletion": lambda: {}}
 
     try:
@@ -252,21 +311,22 @@ def test_a_dry_run_enforces_the_same_constraints_as_the_live_database(tmp_path):
     before = dump(conn)
 
     def factory(work, loaded, clock, enrichment):
-        def sync():
+        # #186: the preview now serves the deciding steps, so one of them
+        # makes the write the live database would refuse.
+        def detection():
             work.execute(
-                "INSERT INTO play_events (user_id, plex_rating_key, watched, played_at,"
-                " position_ms, source) VALUES (999, '201', 1,"
-                " '2024-02-02T00:00:00+00:00', 0, 'tautulli')")
+                "INSERT INTO candidates (media_item_id, category, reason, facts)"
+                " VALUES (999, 'never_watched', 'No such item', '{}')")
             work.commit()
             return {}
 
-        return {"sync": sync, "enrichment": lambda: {}, "detection": lambda: {},
+        return {"sync": lambda: {}, "enrichment": lambda: {}, "detection": detection,
                 "recheck": lambda: {}, "deletion": lambda: {}}
 
     try:
         report = ScanRunner(settings, steps_factory=factory).run("manual")
         assert report.status == "failed"
-        assert report.steps["sync"] == {"status": "failed", "error": "IntegrityError"}
+        assert report.steps["detection"] == {"status": "failed", "error": "IntegrityError"}
         assert dump(conn) == before
     finally:
         conn.close()
@@ -287,8 +347,55 @@ def test_the_preview_is_gone_when_the_run_returns(tmp_path, trigger):
 
     try:
         ScanRunner(settings, steps_factory=factory).run(trigger)
-        [preview] = connections
-        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
-            preview.execute("SELECT 1")
+        # #186: the steps are built on the live database for the sync and the
+        # enrichment, then again on the preview for the deciding steps.
+        [live, preview] = connections
+        for closed in (live, preview):
+            with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+                closed.execute("SELECT 1")
+    finally:
+        conn.close()
+
+
+def test_the_deciding_steps_run_on_the_preview_through_rebind(tmp_path):
+    """A factory that can move its steps to another connection is asked to.
+
+    The production steps hand what the enrichment found to the detection; a
+    second factory call would lose it, so the runner rebinds the same steps
+    to the preview instead of building new ones.
+    """
+    settings = settings_for(tmp_path)
+    conn = init_db(settings.database_path)
+    seed(conn)
+    calls = []
+
+    def factory(work, loaded, clock, enrichment):
+        state = {"conn": work}
+        calls.append("factory")
+
+        def rebind(preview):
+            calls.append("rebind")
+            state["conn"] = preview
+
+        def where():
+            return "preview" if state["conn"] is not work else "live"
+
+        def step(name):
+            def run():
+                calls.append((name, where()))
+                return {}
+            return run
+
+        steps = {name: step(name) for name in
+                 ("sync", "enrichment", "detection", "recheck", "deletion")}
+        steps["rebind"] = rebind
+        return steps
+
+    try:
+        report = ScanRunner(settings, steps_factory=factory).run("manual")
+        assert report.status == "finished"
+        assert calls == ["factory", ("sync", "live"), ("enrichment", "live"), "rebind",
+                         ("detection", "preview"), ("recheck", "preview"),
+                         ("deletion", "preview")]
     finally:
         conn.close()

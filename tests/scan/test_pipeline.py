@@ -41,10 +41,17 @@ def test_full_dry_scan_previews_without_any_live_mutation_or_external_write(tmp_
             tables = [row[0] for row in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
                 " AND name NOT IN ('scan_runs', 'scan_run_views',"
-                "                   'scan_rows', 'scan_row_categories')"
+                "                   'scan_rows', 'scan_row_categories',"
+                # #186: what the sync and the enrichment read is kept, as a
+                # live run keeps it; every decision stays untouched.
+                "                   'libraries', 'media_items', 'episodes',"
+                "                   'media_versions', 'users', 'play_events',"
+                "                   'app_meta', 'tmdb_cache')"
             )]
             return {table: repr([tuple(row) for row in conn.execute(f'SELECT * FROM "{table}"')
-                                 if table != 'sqlite_sequence' or row[0] != 'scan_runs']).encode()
+                                 if table != 'sqlite_sequence' or row[0] not in (
+                                     'scan_runs', 'libraries', 'media_items', 'episodes',
+                                     'users', 'play_events')]).encode()
                     for table in tables}
         before = protected_bytes()
         seen = []
@@ -67,6 +74,9 @@ def test_full_dry_scan_previews_without_any_live_mutation_or_external_write(tmp_
         # SQLite's audit insert necessarily changes page headers. Every other
         # row's serialized bytes (and sequence entries) must remain identical.
         assert protected_bytes() == before
+        # #186: and what the sync read is in the live store.
+        assert conn.execute("SELECT title FROM media_items WHERE id = ?", (item,)
+                            ).fetchone()[0] == "Tenet"
         conn.close()
 
 

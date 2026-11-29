@@ -419,7 +419,8 @@ def test_a_dry_run_candidate_carries_the_link_through_scan_rows(app, conn, clien
                             enrichment_step=lambda *args, **kwargs: {}).run('manual')
 
     assert report.status == 'finished'
-    assert conn.execute('SELECT COUNT(*) FROM media_items').fetchone()[0] == 0
+    # #186: a dry run now stores the synced item too.
+    assert conn.execute('SELECT COUNT(*) FROM media_items').fetchone()[0] == 1
     row = conn.execute("SELECT media_item_id, imdb_url FROM scan_rows"
                        " WHERE kind = 'candidate'").fetchone()
     assert row['imdb_url'] == TITLE_PAGE

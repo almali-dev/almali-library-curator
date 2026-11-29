@@ -52,6 +52,6 @@ def test_finished_scan_persists_candidate_and_protected_display_facts(tmp_path, 
         assert (text.render_reason(settings.locale, protected['protection_reason_parts'])
                 == protected['protection_reason'])
         assert 'test-token' not in json.dumps(stored)
-        if dry_run:
-            assert conn.execute('SELECT count(*) FROM media_items').fetchone()[0] == 0
+        # #186: a dry run keeps what the sync read, exactly as a live run does.
+        assert conn.execute('SELECT count(*) FROM media_items').fetchone()[0] == 2
         conn.close()
