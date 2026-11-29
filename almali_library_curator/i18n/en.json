@@ -154,7 +154,7 @@
   "badge.movie": "Movie",
   "badge.unknown": "Unknown type",
   "state.candidate": "Candidate",
-  "state.marked": "Marked",
+  "state.marked": "To delete",
   "state.leaving_soon": "Leaving soon",
   "state.protected": "Protected",
   "state.kept_forever": "Kept forever",

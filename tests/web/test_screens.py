@@ -134,7 +134,7 @@ def test_leaving_soon_shows_days_left_keep_it_and_cancelled_reasons(app, client,
     engine.keep_it(cancelled)
     response = client.get('/?tab=leaving_soon')
     body = text(response)
-    assert 'Tenet' in body and '14 days left' in body and 'Marked' in body
+    assert 'Tenet' in body and '14 days left' in body and 'To delete' in body
     assert 'role="progressbar"' in response.get_data(as_text=True)
     keep = next(fields for action, fields, label in forms(response)
                 if action == f'/requests/{kept.id}/keep' and label == 'Keep it')

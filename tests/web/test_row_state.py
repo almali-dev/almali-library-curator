@@ -3,7 +3,7 @@
 "Keep forever" writes a protection, and the Candidates list is the cached
 scan, rebuilt only by the next scan. Until then, the row itself shows a
 "Kept forever" state badge and offers only "Undo keep forever"; a row with
-an open removal shows a "Marked" badge beside its Undo button. Any number of
+an open removal shows a "To delete" badge (#188) beside its Undo button. Any number of
 rows keep their own state at once: the outline of the last action is no
 longer the only sign that something happened.
 """
@@ -143,3 +143,15 @@ def test_the_three_catalogs_share_the_kept_state():
     catalogs = load_catalogs()
     for locale in ('en', 'ca', 'es'):
         assert 'state.kept_forever' in catalogs[locale], locale
+
+
+@pytest.mark.parametrize('locale,words', [('es', 'A eliminar'), ('ca', 'Per eliminar'),
+                                          ('en', 'To delete')])
+def test_the_marked_badge_says_it_is_for_deletion(app, conn, client, locale, words):
+    """Owner: "Marcado" did not say whether it was to delete or to keep."""
+    identifiers = base.publish(conn)
+    base.open_request(conn, identifiers['Gamma'], 5)
+
+    html = page(client, tab='candidates', lang=locale).get_data(as_text=True)
+
+    assert state_badges(row(html, anchor_of(identifiers, 'Gamma'))) == [words]

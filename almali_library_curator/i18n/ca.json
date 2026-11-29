@@ -154,7 +154,7 @@
   "badge.movie": "Pel·lícula",
   "badge.unknown": "Tipus desconegut",
   "state.candidate": "Candidat",
-  "state.marked": "Marcat",
+  "state.marked": "Per eliminar",
   "state.leaving_soon": "Sortirà aviat",
   "state.protected": "Protegit",
   "state.kept_forever": "Conservat per sempre",
