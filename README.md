@@ -92,6 +92,9 @@ every result shown in place with its reason, size, disk and rating.
   in the `sort` and `reverse` parameters of the link, so a refresh, a shared
   link, the pager and the return from a row action all rebuild the same list. Candidates and Protected open
   by size; Leaving soon opens by the soonest deletion date, as it always did.
+- **Library by library**: every card names its Plex library, and library
+  buttons (with a count each) filter the lists. The choice lives in the
+  `library` parameter and combines with the type, the category and the sort.
 - **Only the type you want**: each list filters to all, movies, series or
   seasons, with a count per type. The choice lives in the `type` parameter,
   combines with the detection category and the sort, and survives the tabs,

@@ -199,20 +199,31 @@ def _type_filter(type_) -> tuple[str, tuple]:
     return f"r.unit IN ({', '.join('?' for _ in units)})", units
 
 
-def _filters(category, type_, kind: str) -> tuple[str, tuple]:
-    """The category and the type filters, combined (#176)."""
+def _library_filter(library) -> tuple[str, tuple]:
+    """The library filter (#183): the rows of one Plex library, by its key."""
+    if not library or library == 'all':
+        return '1 = 1', ()
+    return ('r.media_item_id IN (SELECT mi.id FROM media_items mi'
+            ' JOIN libraries l ON l.id = mi.library_id WHERE l.plex_key = ?)', (library,))
+
+
+def _filters(category, type_, kind: str, library=None) -> tuple[str, tuple]:
+    """The category, the type (#176) and the library (#183) filters, combined."""
     by_category, category_params = _category_filter(category, kind)
     by_type, type_params = _type_filter(type_)
-    return f'{by_category} AND {by_type}', (*category_params, *type_params)
+    by_library, library_params = _library_filter(library)
+    return (f'{by_category} AND {by_type} AND {by_library}',
+            (*category_params, *type_params, *library_params))
 
 
 def page_rows(conn, kind: str, *, category=None, limit: int = 50, offset: int = 0,
               settings=None, sort: str | None = None, scope: Scope | None = None,
-              type_: str | None = None, reverse: bool = False) -> list[dict]:
+              type_: str | None = None, reverse: bool = False,
+              library: str | None = None) -> list[dict]:
     """One page of the rows of ``kind``, filtered and ordered in SQL."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _filters(category, type_, kind)
+    filtered, filter_params = _filters(category, type_, kind, library)
     chosen = active_sort(sort)
     order = (_REVERSED_SQL_ORDERS if reverse else _SQL_ORDERS)[chosen]
     join = (' LEFT JOIN media_items media ON media.id = r.media_item_id'
@@ -266,11 +277,12 @@ def _scope_counts(conn, rows) -> None:
 
 
 def count_rows(conn, kind: str, *, category=None, settings=None,
-               scope: Scope | None = None, type_: str | None = None) -> tuple[int, int]:
+               scope: Scope | None = None, type_: str | None = None,
+               library: str | None = None) -> tuple[int, int]:
     """How many rows of ``kind`` match, and how many bytes they take."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _filters(category, type_, kind)
+    filtered, filter_params = _filters(category, type_, kind, library)
     row = conn.execute(
         'SELECT COUNT(*), COALESCE(SUM(r.size_bytes), 0) FROM scan_rows r'
         f' WHERE r.kind = ? AND {predicate} AND {filtered}',
@@ -279,30 +291,34 @@ def count_rows(conn, kind: str, *, category=None, settings=None,
 
 
 def category_counts(conn, kind: str, *, settings=None,
-                    scope: Scope | None = None, type_: str | None = None) -> dict[str, int]:
+                    scope: Scope | None = None, type_: str | None = None,
+                    library: str | None = None) -> dict[str, int]:
     """The counts of the category filters, of one kind, counted in SQL.
 
-    #176: within the chosen type, so each count says what its button shows.
+    #176/#183: within the chosen type and library, so each count says what
+    its button shows.
     """
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    by_type, type_params = _type_filter(type_)
+    filtered, filter_params = _filters(None, type_, kind, library)
     found = {row[0]: int(row[1]) for row in conn.execute(
         'SELECT c.category, COUNT(*) FROM scan_row_categories c'
         ' JOIN scan_rows r ON r.id = c.scan_row_id'
-        f' WHERE c.kind = ? AND {predicate} AND {by_type} GROUP BY c.category',
-        [kind, *params, *type_params])}
-    total = count_rows(conn, kind, settings=settings, scope=scope, type_=type_)[0]
+        f' WHERE c.kind = ? AND {predicate} AND {filtered} GROUP BY c.category',
+        [kind, *params, *filter_params])}
+    total = count_rows(conn, kind, settings=settings, scope=scope, type_=type_,
+                       library=library)[0]
     return {'all': total, **{category.value: found.get(category.value, 0)
                              for category in Category}}
 
 
 def type_counts(conn, kind: str, *, category=None, settings=None,
-                scope: Scope | None = None) -> dict[str, int]:
-    """The counts of the type filters, within the chosen category (#176)."""
+                scope: Scope | None = None, library: str | None = None) -> dict[str, int]:
+    """The counts of the type filters, within the chosen category (#176) and
+    library (#183)."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _category_filter(category, kind)
+    filtered, filter_params = _filters(category, None, kind, library)
     found = {row[0]: int(row[1]) for row in conn.execute(
         'SELECT r.unit, COUNT(*) FROM scan_rows r'
         f' WHERE r.kind = ? AND {predicate} AND {filtered} GROUP BY r.unit',
@@ -310,6 +326,43 @@ def type_counts(conn, kind: str, *, category=None, settings=None,
     return {'all': sum(found.values()),
             **{name: sum(found.get(unit, 0) for unit in units)
                for name, units in TYPE_UNITS.items()}}
+
+
+def library_counts(conn, kind: str, *, category=None, type_: str | None = None,
+                   settings=None, scope: Scope | None = None) -> dict[str, int]:
+    """The counts of the library filters (#183), by Plex key, within the
+    chosen category and type."""
+    scope = scope if scope is not None else Scope(conn, settings)
+    predicate, params = scope.predicate(prefix='r.')
+    filtered, filter_params = _filters(category, type_, kind)
+    found = {str(row[0]): int(row[1]) for row in conn.execute(
+        'SELECT l.plex_key, COUNT(*) FROM scan_rows r'
+        ' JOIN media_items mi ON mi.id = r.media_item_id'
+        ' JOIN libraries l ON l.id = mi.library_id'
+        f' WHERE r.kind = ? AND {predicate} AND {filtered} GROUP BY l.plex_key',
+        [kind, *params, *filter_params])}
+    return {'all': count_rows(conn, kind, category=category, settings=settings, scope=scope,
+                              type_=type_)[0], **found}
+
+
+def library_titles(conn, media_item_ids) -> dict[int, str]:
+    """The Plex library title of each of those items (#183), in one query."""
+    wanted = sorted(set(media_item_ids))
+    if not wanted:
+        return {}
+    marks = ', '.join('?' for _ in wanted)
+    return {int(row[0]): row[1] for row in conn.execute(
+        'SELECT mi.id, l.title FROM media_items mi JOIN libraries l ON l.id = mi.library_id'
+        f' WHERE mi.id IN ({marks})', wanted)}
+
+
+def libraries(conn, settings) -> tuple[tuple[str, str], ...]:
+    """The curated Plex libraries a list can be filtered to (#183): key and
+    title, by title."""
+    curated = library_scope.curated_library_keys(settings)
+    return tuple((str(row[0]), row[1]) for row in conn.execute(
+        'SELECT plex_key, title FROM libraries ORDER BY title, plex_key')
+        if library_scope.library_is_curated(str(row[0]), curated))
 
 
 def totals(conn, *, settings=None,

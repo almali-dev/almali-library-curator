@@ -348,6 +348,10 @@ button, .btn, .brand, .nav-link, .tab-link, .locale-switcher a, summary, input:n
   /* The cards' actions stay one row the owner can reach with a thumb. */
   .svc-actions .btn, .svc-actions .svc-toggle { flex: 1 1 auto; justify-content: center; }
   .category-filters .filter-button, .category-filters .sort-reverse { flex: 0 0 auto; }
+  /* #183: the type and the library buttons are one row the owner swipes, so
+     the library choice does not push the first card below the first screen. */
+  .list-filters { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: var(--space-1); margin-bottom: 8px; }
+  .list-filters > .category-filters { flex: 0 0 auto; overflow: visible; padding-bottom: 0; margin-bottom: 0; }
 }
 
 @media (min-width: 992px) {

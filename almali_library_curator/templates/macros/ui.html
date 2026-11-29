@@ -48,7 +48,7 @@
   <nav class="category-filters{{ ' ' ~ extra_class if extra_class }}" aria-label="{{ t(label_key) }}">
     {% for category in categories %}
       <a class="btn filter-button{% if category.id == active %} active{% endif %}" href="{{ category.href }}"
-         {% if category.id == active %}aria-current="page"{% endif %}>{% if category.id == active %}{{ icon('check') }}{% endif %}{{ t(category.label_key) }} <span class="count">{{ category.count }}</span></a>
+         {% if category.id == active %}aria-current="page"{% endif %}>{% if category.id == active %}{{ icon('check') }}{% endif %}{{ category.label if category.label is defined else t(category.label_key) }} <span class="count">{{ category.count }}</span></a>
     {% endfor %}
   </nav>
 {%- endmacro %}
@@ -170,6 +170,8 @@
     <dl class="candidate-facts">
       <div><dt>{{ t('item.size') }}</dt><dd class="mono">{{ item.size }}</dd></div>
       {% if show_disk %}<div><dt>{{ t('item.disk') }}</dt><dd class="mono">{{ item.disk or t('item.unknown') }}</dd></div>{% endif %}
+      {# #183: the Plex library the item belongs to. #}
+      {% if item.library|default(none) %}<div><dt>{{ t('item.library') }}</dt><dd>{{ item.library }}</dd></div>{% endif %}
       <div><dt>{{ t('item.rating') }}</dt><dd>{{ icon('star') }} <span class="mono">{{ item.rating if item.rating is not none else t('item.unknown') }}</span> <span class="text-muted">{{ item.rating_source or '' }}</span></dd></div>
     </dl>
     {{ row_actions(actions, describedby=(anchor ~ '-title') if anchor else none) }}
