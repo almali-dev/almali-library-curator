@@ -14,7 +14,7 @@ from almali_library_curator.web import format as fmt
 from almali_library_curator.web import posters as web_posters
 from almali_library_curator.web.models import (
     DEFAULT_SORT, LEAVING_DEFAULT_SORT, LEAVING_SORTS, LIBRARY_PAGE_SIZE,
-    LIBRARY_SORTS, LIBRARY_TABS,
+    LIBRARY_SORTS, LIBRARY_TABS, LIBRARY_TYPES,
 )
 from almali_library_curator.web.resources import get_db, get_settings
 from almali_library_curator.web.views import (
@@ -135,6 +135,12 @@ def _sort_args(sort, sorts):
     return {'sort': sort} if sort in sorts else {}
 
 
+@bp.app_template_global('type_args')
+def _type_args(type_):
+    """The type query of a Library link (#176): none for All or an unknown one."""
+    return {'type': type_} if type_ in LIBRARY_TYPES and type_ != 'all' else {}
+
+
 @bp.app_template_global('row_anchor')
 def _row_anchor(kind, identifier, unit=None, seasons=()):
     """The id of one rendered row (#63): where its action returns to.
@@ -150,10 +156,11 @@ def _row_anchor(kind, identifier, unit=None, seasons=()):
 
 
 @bp.app_template_global('row_view_fields')
-def _row_view_fields(tab, category='all', items=None, sort=None):
+def _row_view_fields(tab, category='all', items=None, sort=None, type_=None):
     """The hidden fields a row action posts back (#63).
 
-    The tab, the category filter, the sort (#134) and, past the first page,
+    The tab, the category filter, the sort (#134), the type (#176) and, past
+    the first page,
     the page and the page size the owner asked for: the redirect then
     rebuilds this exact view instead of sending them to Candidates/All at
     the top. Only the values that differ from the screen's defaults travel.
@@ -166,6 +173,9 @@ def _row_view_fields(tab, category='all', items=None, sort=None):
     default_sort = LEAVING_DEFAULT_SORT if tab == 'leaving_soon' else DEFAULT_SORT
     if sort and sort != default_sort:
         fields['sort'] = sort
+    if type_ is None:
+        type_ = getattr(items, 'type', None)
+    fields.update(_type_args(type_))
     if items is not None and items.page != 1:
         fields['page'] = items.page
     if items is not None and items.page_size != LIBRARY_PAGE_SIZE:
@@ -181,8 +191,11 @@ def library():
     # #134: the order the owner asked for; an unknown or missing one falls
     # back to each list's own default without an error.
     sort = request.args.get('sort') or None
+    # #176: the type the owner asked for; an unknown one shows every type.
+    type_ = request.args.get('type') or 'all'
+    type_ = type_ if type_ in LIBRARY_TYPES else 'all'
     model = library_view(get_db(), get_settings(), tab=tab, category=category,
-                         sort=sort, locale=_locale(),
+                         sort=sort, type_=type_, locale=_locale(),
                          page=request.args.get('page', default=1, type=int),
                          per_page=request.args.get('per_page', default=LIBRARY_PAGE_SIZE,
                                                    type=int))
@@ -196,6 +209,7 @@ def library():
                      for item in model.leaving_soon.items if not item.unreadable}
     return render_template('web/library.html', model=model, category=category,
                            sort=sort, candidate_sorts=LIBRARY_SORTS,
+                           type_filter=type_, library_types=LIBRARY_TYPES,
                            leaving_sorts=LEAVING_SORTS, open_requests=open_requests,
                            scope_key=_scope_key, scan=scan, checklist=checklist)
 

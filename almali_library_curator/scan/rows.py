@@ -40,6 +40,12 @@ COLUMNS = (
 SORTS = ('size', 'age', 'rating', 'unplayed')
 DEFAULT_SORT = 'size'
 
+#: The types a list can be filtered to (#176), each with the row units it
+#: keeps: a whole series and a seasons row are told apart, as on the cards.
+TYPES = ('all', 'movie', 'series', 'seasons')
+DEFAULT_TYPE = 'all'
+TYPE_UNITS = {'movie': ('movie',), 'series': ('series',), 'seasons': ('seasons',)}
+
 #: The SQL order of every sort key (#134), starting with the published order:
 #: largest first, then by title and item id, so the pages of two requests
 #: agree and page 2 continues page 1. ``media_items`` joins the rows only for
@@ -93,6 +99,11 @@ class Scope:
 def active_sort(sort: str | None) -> str:
     """The sort a request asked for, or the default when it is unknown (#134)."""
     return sort if sort in _SQL_ORDERS else DEFAULT_SORT
+
+
+def active_type(type_: str | None) -> str:
+    """The type a request asked for, or every type when it is unknown (#176)."""
+    return type_ if type_ in TYPES else DEFAULT_TYPE
 
 
 def _scope_template(conn, settings) -> tuple[str, tuple]:
@@ -161,12 +172,28 @@ def _category_filter(category, kind: str) -> tuple[str, tuple]:
             ' WHERE category = ? AND kind = ?)', (category, kind))
 
 
+def _type_filter(type_) -> tuple[str, tuple]:
+    """The type filter as a SQL predicate on the row's unit (#176)."""
+    units = TYPE_UNITS.get(active_type(type_))
+    if not units:
+        return '1 = 1', ()
+    return f"r.unit IN ({', '.join('?' for _ in units)})", units
+
+
+def _filters(category, type_, kind: str) -> tuple[str, tuple]:
+    """The category and the type filters, combined (#176)."""
+    by_category, category_params = _category_filter(category, kind)
+    by_type, type_params = _type_filter(type_)
+    return f'{by_category} AND {by_type}', (*category_params, *type_params)
+
+
 def page_rows(conn, kind: str, *, category=None, limit: int = 50, offset: int = 0,
-              settings=None, sort: str | None = None, scope: Scope | None = None) -> list[dict]:
+              settings=None, sort: str | None = None, scope: Scope | None = None,
+              type_: str | None = None) -> list[dict]:
     """One page of the rows of ``kind``, filtered and ordered in SQL."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _category_filter(category, kind)
+    filtered, filter_params = _filters(category, type_, kind)
     chosen = active_sort(sort)
     order = _SQL_ORDERS[chosen]
     join = (' LEFT JOIN media_items media ON media.id = r.media_item_id'
@@ -220,11 +247,11 @@ def _scope_counts(conn, rows) -> None:
 
 
 def count_rows(conn, kind: str, *, category=None, settings=None,
-               scope: Scope | None = None) -> tuple[int, int]:
+               scope: Scope | None = None, type_: str | None = None) -> tuple[int, int]:
     """How many rows of ``kind`` match, and how many bytes they take."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _category_filter(category, kind)
+    filtered, filter_params = _filters(category, type_, kind)
     row = conn.execute(
         'SELECT COUNT(*), COALESCE(SUM(r.size_bytes), 0) FROM scan_rows r'
         f' WHERE r.kind = ? AND {predicate} AND {filtered}',
@@ -233,17 +260,37 @@ def count_rows(conn, kind: str, *, category=None, settings=None,
 
 
 def category_counts(conn, kind: str, *, settings=None,
-                    scope: Scope | None = None) -> dict[str, int]:
-    """The counts of the category filters, of one kind, counted in SQL."""
+                    scope: Scope | None = None, type_: str | None = None) -> dict[str, int]:
+    """The counts of the category filters, of one kind, counted in SQL.
+
+    #176: within the chosen type, so each count says what its button shows.
+    """
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
+    by_type, type_params = _type_filter(type_)
     found = {row[0]: int(row[1]) for row in conn.execute(
         'SELECT c.category, COUNT(*) FROM scan_row_categories c'
         ' JOIN scan_rows r ON r.id = c.scan_row_id'
-        f' WHERE c.kind = ? AND {predicate} GROUP BY c.category', [kind, *params])}
-    total = count_rows(conn, kind, settings=settings, scope=scope)[0]
+        f' WHERE c.kind = ? AND {predicate} AND {by_type} GROUP BY c.category',
+        [kind, *params, *type_params])}
+    total = count_rows(conn, kind, settings=settings, scope=scope, type_=type_)[0]
     return {'all': total, **{category.value: found.get(category.value, 0)
                              for category in Category}}
+
+
+def type_counts(conn, kind: str, *, category=None, settings=None,
+                scope: Scope | None = None) -> dict[str, int]:
+    """The counts of the type filters, within the chosen category (#176)."""
+    scope = scope if scope is not None else Scope(conn, settings)
+    predicate, params = scope.predicate(prefix='r.')
+    filtered, filter_params = _category_filter(category, kind)
+    found = {row[0]: int(row[1]) for row in conn.execute(
+        'SELECT r.unit, COUNT(*) FROM scan_rows r'
+        f' WHERE r.kind = ? AND {predicate} AND {filtered} GROUP BY r.unit',
+        [kind, *params, *filter_params])}
+    return {'all': sum(found.values()),
+            **{name: sum(found.get(unit, 0) for unit in units)
+               for name, units in TYPE_UNITS.items()}}
 
 
 def totals(conn, *, settings=None,
