@@ -9,6 +9,10 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.59.1] - 2026-11-29
+
+Upgrade notes: a dry run now stores what the sync and the enrichment read (libraries, items, episodes, users, plays); the first scan after the upgrade fills them, and Keep forever and Mark work once it finishes
+
 ### Fixed
 
 - A dry run keeps what it read from Plex, so Keep forever, Mark for removal and
