@@ -11,7 +11,7 @@ This app moves through pre-release versions to a publishable **1.0.0**. Versioni
 
 ## Milestones
 
-Current version: **v0.55.0**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
+Current version: **v0.56.0**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
 
 | Version | ODD task | Status | Content |
 | --- | --- | --- | --- |
@@ -74,6 +74,7 @@ Current version: **v0.55.0**. Next: T17 (field test on the owner's Unraid server
 | `v0.53.0` | Issue #133 | Done | Remove one version of a movie and keep the others: the Duplicates screen suggests keeping the highest resolution, the version goes through the grace period, final check, dry run and kill switch, it is removed through Plex only and never when it is the file Radarr manages (migration 021) |
 | `v0.54.0` | Issue #162 (follow-up) | Done | The IMDb score and the Tomatometer come from the item's own Plex metadata when its library listing lacks them, read once per item and again after 30 days (migration 022) |
 | `v0.55.0` | Issue #162 (follow-up) | Done | IMDb and TMDB score buttons instead of Rotten Tomatoes, since Plex rates series only with TMDB; every item is read again once for its scores (migration 023) |
+| `v0.56.0` | Issue #175 | Done | A somewhat larger card poster: 160x240 from 480 px wide |
 | `v1.0.0` | T15 | Planned | Release verification — **first publishable release** |
 
 **T11b** (split from T11) shipped as v0.20.0. **T14a** (repository ready to publish: README, changelog, licence, security policy, contributing guide and templates; pulled forward from T14) shipped inside v0.16.0 and takes no number of its own.
