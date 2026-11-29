@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-11-29
+
 ### Changed
 
 - A kept row moves to Protected and a marked row to Leaving soon at once
