@@ -9,8 +9,6 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
-## [0.57.0] - 2026-11-29
-
 ### Added
 
 - The Library lists sort by score and any sort reverses (#177). The score
@@ -21,6 +19,10 @@ While pre-1.0, every completed task bumps the minor version (see the
   `reverse` parameter and survives the tabs, the category and type buttons,
   the pager and a row action; picking another sort starts in its own
   direction.
+
+## [0.57.0] - 2026-11-29
+
+### Added
 
 - The Library lists filter by type (#176): All, Movies, Series or Seasons,
   with a count per type. The choice lives in the `type` parameter of the
