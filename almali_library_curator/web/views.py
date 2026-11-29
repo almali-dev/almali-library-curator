@@ -342,44 +342,58 @@ def _fill_tmdb_urls(conn, rows) -> None:
 
 def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
                settings=None, facts=None, sort=None, scope=None, type_=None,
-               reverse=False) -> ItemsView:
+               reverse=False, library=None) -> ItemsView:
     """One page of one kind of scan row, counted and ordered in SQL."""
     facts = facts if facts is not None else _Page(conn, settings)
     scope = scope if scope is not None else scan_rows.Scope(conn, settings)
     size = _page_size(per_page)
     chosen = scan_rows.active_sort(sort)
     chosen_type = scan_rows.active_type(type_)
+    chosen_library = library if library and library != 'all' else 'all'
     total = scan_rows.count_rows(conn, kind, category=category, settings=settings,
-                                 scope=scope, type_=chosen_type)[0]
+                                 scope=scope, type_=chosen_type, library=chosen_library)[0]
     pages = max(1, -(-total // size))
     # A page past the end answers the last one, as History does.
     number = min(max(1, int(page or 1)), pages)
     rows = scan_rows.page_rows(conn, kind, category=category, limit=size,
                                offset=(number - 1) * size, settings=settings,
-                               sort=chosen, scope=scope, type_=chosen_type, reverse=reverse)
+                               sort=chosen, scope=scope, type_=chosen_type, reverse=reverse,
+                               library=chosen_library)
     _fill_tmdb_urls(conn, rows)
     items = tuple(item for item in (_item(row) for row in rows) if item is not None)
     if kind == 'candidate':
         items = _with_kept_forever(conn, items)
+    # #183: the library each card names, read once for the page.
+    titles = scan_rows.library_titles(conn, (item.media_item_id for item in items))
+    items = tuple(replace(item, library_title=titles.get(item.media_item_id))
+                  for item in items)
     return ItemsView(items, scan_rows.category_counts(conn, kind, settings=settings,
-                                                      scope=scope, type_=chosen_type),
+                                                      scope=scope, type_=chosen_type,
+                                                      library=chosen_library),
                      _would(facts.run), facts.run, number, size, pages, total,
                      number < pages, number > 1, chosen, chosen_type,
                      scan_rows.type_counts(conn, kind, category=category,
-                                           settings=settings, scope=scope),
-                     reverse)
+                                           settings=settings, scope=scope,
+                                           library=chosen_library),
+                     reverse, chosen_library,
+                     scan_rows.library_counts(conn, kind, category=category,
+                                              type_=chosen_type, settings=settings,
+                                              scope=scope))
 
 
 def _tab_view(kind, totals, facts, per_page, *, conn=None, scope=None,
-              type_=None) -> ItemsView:
+              type_=None, library=None) -> ItemsView:
     """The tab count of a tab this request does not build, without its rows.
 
     #176: with a type chosen, the count is of that type, as the tab's link
     carries it.
     """
     total = totals.get(kind, (0, 0))[0]
-    if conn is not None and scan_rows.active_type(type_) != scan_rows.DEFAULT_TYPE:
-        total = scan_rows.count_rows(conn, kind, scope=scope, type_=type_)[0]
+    filtered = (scan_rows.active_type(type_) != scan_rows.DEFAULT_TYPE
+                or (library and library != 'all'))
+    if conn is not None and filtered:
+        total = scan_rows.count_rows(conn, kind, scope=scope, type_=type_,
+                                     library=library)[0]
     return ItemsView((), {'all': total} if total else {}, _would(facts.run),
                      facts.run, 1, _page_size(per_page), 1, total)
 
@@ -414,7 +428,10 @@ def protected_view(conn, settings=None, facts=None, *, page=1,
 _LEAVING_ROW_COLUMNS = (
     "mi.title AS title, mi.year, mi.imdb_id, mi.added_at, mi.rating,"
     " mi.last_played_at, mi.thumb, mi.plex_rating_key, mi.file_path,"
-    " mi.file_size_bytes, mi.disk, mi.plex_present, mi.imdb_rating, mi.tmdb_rating"
+    " mi.file_size_bytes, mi.disk, mi.plex_present, mi.imdb_rating, mi.tmdb_rating,"
+    # #183: the item's Plex library, for the card and the library filter.
+    " (SELECT title FROM libraries WHERE id = mi.library_id) AS library_title,"
+    " (SELECT plex_key FROM libraries WHERE id = mi.library_id) AS library_key"
 )
 _LEAVING_SELECT = (
     f"SELECT rr.*, c.facts AS scope_facts, {_LEAVING_ROW_COLUMNS}"
@@ -523,7 +540,10 @@ def _leaving_item(conn, request, clock, locale, *, item, episodes):
                        # #162: the scores Plex sent and the Rotten Tomatoes search.
                        imdb_rating=item['imdb_rating'] if item else None,
                        tmdb_rating=item['tmdb_rating'] if item else None,
-                       tmdb_url=tmdb_url(item['title']) if item else None)
+                       tmdb_url=tmdb_url(item['title']) if item else None,
+                       library_title=item['library_title'] if item else None,
+                       library_key=(str(item['library_key'])
+                                    if item and item['library_key'] is not None else None))
 
 
 def _unreadable(row):
@@ -1271,26 +1291,41 @@ def settings_view(conn, settings, *, errors=None) -> SettingsView:
                         errors or {})
 
 
-def _leaving_by_type(leaving: LeavingView, type_) -> LeavingView:
-    """The open removals of one type, with the count of every type (#176).
+def _leaving_by_type(leaving: LeavingView, type_, library=None) -> LeavingView:
+    """The open removals of one type (#176) and one library (#183), with the
+    count of every type within the library and of every library within the type.
 
     An extra version is a movie's: the Movies filter keeps it. An unreadable
-    request has no type, so only All shows it.
+    request has no type and no library, so only All shows it.
     """
     units = {name: (*scan_rows.TYPE_UNITS[name], *(('version',) if name == 'movie' else ()))
              for name in scan_rows.TYPE_UNITS}
-    counts = {'all': len(leaving.items),
-              **{name: sum(1 for item in leaving.items if item.unit in kept)
-                 for name, kept in units.items()}}
     chosen = scan_rows.active_type(type_)
-    items = (leaving.items if chosen == scan_rows.DEFAULT_TYPE
-             else tuple(item for item in leaving.items if item.unit in units[chosen]))
-    return replace(leaving, items=items, type=chosen, type_counts=counts)
+    chosen_library = library if library and library != 'all' else 'all'
+
+    def of_type(item):
+        return chosen == scan_rows.DEFAULT_TYPE or item.unit in units[chosen]
+
+    def of_library(item):
+        return chosen_library == 'all' or item.library_key == chosen_library
+
+    in_library = tuple(item for item in leaving.items if of_library(item))
+    of_chosen_type = tuple(item for item in leaving.items if of_type(item))
+    counts = {'all': len(in_library),
+              **{name: sum(1 for item in in_library if item.unit in kept)
+                 for name, kept in units.items()}}
+    library_counts: dict[str, int] = {'all': len(of_chosen_type)}
+    for item in of_chosen_type:
+        if item.library_key is not None:
+            library_counts[item.library_key] = library_counts.get(item.library_key, 0) + 1
+    items = tuple(item for item in in_library if of_type(item))
+    return replace(leaving, items=items, type=chosen, type_counts=counts,
+                   library=chosen_library, library_counts=library_counts)
 
 
 def library_view(conn, settings, *, tab='candidates', category=None, clock=now,
                  locale=None, page=1, per_page=LIBRARY_PAGE_SIZE, sort=None,
-                 type_=None, reverse=False) -> LibraryView:
+                 type_=None, reverse=False, library=None) -> LibraryView:
     """The Library screen, with only the tab the owner asked for built (#48).
 
     The candidate and protected tables read one page of the cached scan rows
@@ -1307,20 +1342,21 @@ def library_view(conn, settings, *, tab='candidates', category=None, clock=now,
     if tab == 'candidates':
         candidates = _page_view(conn, 'candidate', category=category, page=page,
                                 per_page=per_page, settings=settings, facts=facts, sort=sort,
-                                scope=scope, type_=type_, reverse=reverse)
+                                scope=scope, type_=type_, reverse=reverse, library=library)
     if tab == 'protected':
         protected = _page_view(conn, 'protected', page=page, per_page=per_page,
                                settings=settings, facts=facts, sort=sort, scope=scope,
-                               type_=type_, reverse=reverse)
+                               type_=type_, reverse=reverse, library=library)
     candidates = candidates or _tab_view('candidate', totals, facts, per_page,
-                                         conn=conn, scope=scope, type_=type_)
+                                         conn=conn, scope=scope, type_=type_, library=library)
     protected = protected or _tab_view('protected', totals, facts, per_page,
-                                       conn=conn, scope=scope, type_=type_)
+                                       conn=conn, scope=scope, type_=type_, library=library)
     leaving = leaving_soon_view(conn, settings, clock=clock, facts=facts, locale=locale,
                                 sort=sort, cancelled=tab == 'leaving_soon', reverse=reverse)
     # The summary counts every open removal; the list shows the chosen type.
     summary = _summary(conn, settings, totals, leaving, facts.run, scope=scope)
-    return LibraryView(summary, candidates, protected, _leaving_by_type(leaving, type_),
+    return LibraryView(summary, candidates, protected,
+                       _leaving_by_type(leaving, type_, library),
                        sources_view(conn, settings), tab, redownload_warnings(settings),
                        dry_run=settings.dry_run, kill_switch=kill_switch_enabled(conn))
 

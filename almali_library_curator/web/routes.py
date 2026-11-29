@@ -9,6 +9,7 @@ from flask import Blueprint, Response, g, jsonify, render_template, request, str
 from almali_library_curator.detection import text
 from almali_library_curator.i18n import translate
 from almali_library_curator.scan import last_scan
+from almali_library_curator.scan import rows as scan_rows
 from almali_library_curator.web import actions as web_actions
 from almali_library_curator.web import format as fmt
 from almali_library_curator.web import posters as web_posters
@@ -141,6 +142,12 @@ def _type_args(type_):
     return {'type': type_} if type_ in LIBRARY_TYPES and type_ != 'all' else {}
 
 
+@bp.app_template_global('library_args')
+def _library_args(library):
+    """The library query of a Library link (#183): none for All."""
+    return {'library': library} if library and library != 'all' else {}
+
+
 @bp.app_template_global('reverse_args')
 def _reverse_args(reverse):
     """The direction query of a Library link (#177): only a reversed sort."""
@@ -171,7 +178,8 @@ def _row_anchor(kind, identifier, unit=None, seasons=()):
 
 
 @bp.app_template_global('row_view_fields')
-def _row_view_fields(tab, category='all', items=None, sort=None, type_=None, reverse=None):
+def _row_view_fields(tab, category='all', items=None, sort=None, type_=None, reverse=None,
+                     library=None):
     """The hidden fields a row action posts back (#63).
 
     The tab, the category filter, the sort (#134) and its direction (#177),
@@ -195,6 +203,9 @@ def _row_view_fields(tab, category='all', items=None, sort=None, type_=None, rev
     if reverse is None:
         reverse = getattr(items, 'reverse', False)
     fields.update(_reverse_args(reverse))
+    if library is None:
+        library = getattr(items, 'library', None)
+    fields.update(_library_args(library))
     if items is not None and items.page != 1:
         fields['page'] = items.page
     if items is not None and items.page_size != LIBRARY_PAGE_SIZE:
@@ -215,8 +226,14 @@ def library():
     type_ = type_ if type_ in LIBRARY_TYPES else 'all'
     # #177: only reverse=1 reverses the sort; any other value keeps it.
     reverse = request.args.get('reverse') == '1'
+    # #183: the curated library the owner asked for, by its Plex key; an
+    # unknown one shows every library.
+    libraries = scan_rows.libraries(get_db(), get_settings())
+    library = request.args.get('library') or 'all'
+    library = library if library in {key for key, _title in libraries} else 'all'
     model = library_view(get_db(), get_settings(), tab=tab, category=category,
-                         sort=sort, type_=type_, reverse=reverse, locale=_locale(),
+                         sort=sort, type_=type_, reverse=reverse, library=library,
+                         locale=_locale(),
                          page=request.args.get('page', default=1, type=int),
                          per_page=request.args.get('per_page', default=LIBRARY_PAGE_SIZE,
                                                    type=int))
@@ -231,6 +248,7 @@ def library():
     return render_template('web/library.html', model=model, category=category,
                            sort=sort, candidate_sorts=LIBRARY_SORTS,
                            type_filter=type_, library_types=LIBRARY_TYPES, reverse=reverse,
+                           library_filter=library, libraries=libraries,
                            leaving_sorts=LEAVING_SORTS, open_requests=open_requests,
                            scope_key=_scope_key, scan=scan, checklist=checklist)
 

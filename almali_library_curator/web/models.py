@@ -46,6 +46,8 @@ class ItemView:
     # #182: the owner kept this exact scope forever since the scan published
     # the row; it moves to Protected at the next scan.
     kept_forever: bool = False
+    # #183: the title of the Plex library the item belongs to.
+    library_title: str | None = None
 
     @property
     def has_poster(self) -> bool:
@@ -93,6 +95,10 @@ class ItemsView:
     type_counts: dict[str, int] = field(default_factory=dict)
     # #177: True when the owner reversed the sort.
     reverse: bool = False
+    # #183: the Plex library the rows were filtered to (its key, or 'all'),
+    # and the count of every library.
+    library: str = 'all'
+    library_counts: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -133,6 +139,9 @@ class LeavingItem:
     imdb_rating: float | None = None
     tmdb_rating: float | None = None
     tmdb_url: str | None = None
+    # #183: the Plex library of the item the request belongs to.
+    library_title: str | None = None
+    library_key: str | None = None
 
     @property
     def has_poster(self) -> bool:
@@ -167,6 +176,10 @@ class LeavingView:
     type_counts: dict[str, int] = field(default_factory=dict)
     # #177: True when the owner reversed the sort.
     reverse: bool = False
+    # #183: the Plex library the open items were filtered to (its key, or
+    # 'all'), and the count of every library among the open items.
+    library: str = 'all'
+    library_counts: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -9,6 +9,16 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Added
+
+- Every Library card names its Plex library, and the lists filter by it
+  (#183). Library buttons (All plus each curated library, with a count)
+  appear when there is more than one library. The choice lives in the
+  `library` parameter of the link, combines with the type, the category and
+  the sort (each count is within the other filters), and survives the tabs,
+  the pager and a row action. On a phone the type and library buttons share
+  one row the owner swipes.
+
 ### Fixed
 
 - A kept or marked Candidates row now says so (#182). Keep forever only takes

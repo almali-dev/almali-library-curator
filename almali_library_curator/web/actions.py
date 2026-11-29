@@ -189,6 +189,8 @@ ROW_SORTS = frozenset(LEAVING_SORTS)
 # #176: the types a Library list can be filtered to; All is the default and
 # never travels.
 ROW_TYPES = frozenset(LIBRARY_TYPES) - {'all'}
+# #183: the shape of a Plex library key a row action may carry back.
+ROW_LIBRARY_PATTERN = re.compile(r'[A-Za-z0-9_-]{1,64}')
 # The paging a row action carries back: the page the screen was on, bounded so
 # no posted number becomes an unbounded offset.
 ROW_MAX_PAGE = 10_000
@@ -223,6 +225,11 @@ def _posted_view():
     type_ = request.form.get('type', '')
     if type_ in ROW_TYPES:
         params['type'] = type_
+    # #183: a library key the screen could have offered; anything else is
+    # dropped and the list shows every library.
+    library = request.form.get('library', '')
+    if ROW_LIBRARY_PATTERN.fullmatch(library):
+        params['library'] = library
     # #177: a reversed sort travels as reverse=1, and nothing else does.
     if request.form.get('reverse', '') == '1':
         params['reverse'] = 1
