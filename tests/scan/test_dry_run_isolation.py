@@ -399,3 +399,37 @@ def test_the_deciding_steps_run_on_the_preview_through_rebind(tmp_path):
                          ("deletion", "preview")]
     finally:
         conn.close()
+
+
+def test_what_the_enrichment_built_on_the_live_store_still_answers_the_detection(tmp_path):
+    """#186: the enrichment's adapters (the TMDB cache among them) hold the
+    connection they were built on, the live one, and the detection asks them
+    about every series. Closing that connection before the deciding steps made
+    every dry run with a series fail its detection."""
+    settings = settings_for(tmp_path)
+    conn = init_db(settings.database_path)
+    seed(conn)
+    answers = []
+    # Shared by both factory calls: the adapters outlive the live phase.
+    adapters = {}
+
+    def factory(work, loaded, clock, enrichment):
+        def enrich():
+            adapters["cache"] = work  # what TmdbCache keeps
+            return {}
+
+        def detection():
+            answers.append(adapters["cache"].execute(
+                "SELECT title FROM media_items WHERE plex_rating_key = '200'").fetchone()[0])
+            return {}
+
+        return {"sync": lambda: {}, "enrichment": enrich, "detection": detection,
+                "recheck": lambda: {}, "deletion": lambda: {}}
+
+    try:
+        report = ScanRunner(settings, steps_factory=factory).run("manual")
+        assert report.steps["detection"] == {"status": "finished", "counts": {}}
+        assert report.status == "finished"
+        assert answers == ["Show"]
+    finally:
+        conn.close()

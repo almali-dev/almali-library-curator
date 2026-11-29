@@ -182,6 +182,7 @@ class ScanRunner:
                 started, self.clock().isoformat(),
             ))
         conn = connect(self.settings.database_path)
+        live = conn
         preview = None
         try:
             steps = self.steps_factory(conn, settings, self.clock, self.enrichment_step)
@@ -194,8 +195,11 @@ class ScanRunner:
                     # filter have items to act on. What the run decides stays in
                     # a private copy taken now (#15): candidates, protections,
                     # removal requests and their events never reach the store.
-                    preview = _preview_of(conn)
-                    conn.close()
+                    # The live connection stays open, idle, until the run ends:
+                    # what the enrichment built on it (the TMDB cache among the
+                    # detection's adapters) is asked about every series.
+                    live.commit()
+                    preview = _preview_of(live)
                     conn = preview
                     rebind = steps.get("rebind")
                     if callable(rebind):
@@ -231,7 +235,8 @@ class ScanRunner:
         finally:
             if preview is not None:
                 self._keep_fact_cache(preview)
-            conn.close()
+                preview.close()
+            live.close()
 
     def _keep_fact_cache(self, preview: sqlite3.Connection) -> None:
         """Carry the TMDB answers a dry run fetched into the live database (#74).
