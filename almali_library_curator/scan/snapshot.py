@@ -143,8 +143,8 @@ def _candidate_row(candidate, item, disks):
         # #48: the last activity the row was measured with, kept beside the
         # other display facts so the Library's cache carries it too.
         'last_played_at': item['last_played_at'] if item else None,
-        # #139: the poster the sync stored, so a dry run (whose media_items
-        # live only in the preview) reaches the screen through scan_rows. A
+        # #139: the poster the sync stored, carried by scan_rows too (a dry
+        # run before #186 kept its media_items only in the preview). A
         # seasons row's media_item_id is its series, so it carries the series
         # poster.
         'thumb': item['thumb'] if item else None,

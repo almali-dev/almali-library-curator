@@ -116,7 +116,8 @@ def test_scan_rows_and_last_finished_scan(tmp_path):
     conn.close()
 
 
-def test_dry_run_isolates_sync_and_enrichment_database_writes(tmp_path):
+def test_dry_run_keeps_sync_and_enrichment_database_writes(tmp_path):
+    """#186: the sync and the enrichment store what they read, as a live run does."""
     from almali_library_curator.scan import ScanRunner
     settings = Settings(config_dir=tmp_path, scheduler_enabled=False)
     save_settings(settings)
@@ -140,8 +141,10 @@ def test_dry_run_isolates_sync_and_enrichment_database_writes(tmp_path):
 
     report = ScanRunner(settings, steps_factory=factory).run("manual")
     assert report.status == "finished"
-    after = [line for line in conn.iterdump() if 'scan_run' not in line and 'sqlite_sequence' not in line]
-    assert after == before
+    assert before  # the store had rows before the run
+    assert conn.execute("SELECT title FROM users").fetchone()[0] == "Marc"
+    assert conn.execute("SELECT value FROM app_meta WHERE key = 'sentinel'"
+                        ).fetchone()[0] == "preview"
     assert conn.execute("SELECT count(*) FROM scan_runs").fetchone()[0] == 1
     conn.close()
 
@@ -311,18 +314,20 @@ def test_a_dry_run_keeps_the_tmdb_answers_it_fetched_for_the_next_scan(tmp_path)
     def factory(work, loaded, clock, enrichment):
         def sync():
             work.execute("INSERT INTO media_items (plex_rating_key, title, item_type)"
-                         " VALUES ('9', 'Preview only', 'movie')")
+                         " VALUES ('9', 'Kept fact', 'movie')")
             work.commit()
             return {"media_items": 1}
-        def enrich():
+        def detect():
+            # #186: the deciding steps run in the private copy; a TMDB answer
+            # the detection fetched there is still kept for the next scan.
             work.execute(
                 "INSERT INTO tmdb_cache (item_type, tmdb_id, payload, fetched_at)"
                 " VALUES ('movie', '42', '{\"id\": 42}', '2026-11-01T00:00:00+00:00')"
             )
             work.commit()
             return {"cached": 1}
-        return {"sync": sync, "enrichment": enrich, **{name: lambda: {} for name in
-                ("detection", "recheck", "deletion")}}
+        return {"sync": sync, "detection": detect, **{name: lambda: {} for name in
+                ("enrichment", "recheck", "deletion")}}
 
     report = ScanRunner(settings, steps_factory=factory).run("manual")
     assert (report.status, report.mode) == ("finished", "dry_run")
@@ -332,7 +337,8 @@ def test_a_dry_run_keeps_the_tmdb_answers_it_fetched_for_the_next_scan(tmp_path)
         assert [tuple(row) for row in live.execute(
             "SELECT item_type, tmdb_id, payload FROM tmdb_cache")] == [
             ("movie", "42", '{"id": 42}')]
-        assert live.execute("SELECT COUNT(*) FROM media_items").fetchone()[0] == 0
+        # #186: what the sync read is kept, as a live run keeps it.
+        assert live.execute("SELECT COUNT(*) FROM media_items").fetchone()[0] == 1
     finally:
         live.close()
 

@@ -97,12 +97,19 @@ def test_next_scan_replaces_disk_sets_visible_to_an_existing_worker(app, conn):
     assert sources_view(conn, settings) == SourcesView(2, '2021-01-01', 4)
 
 
-def test_dry_run_does_not_replace_live_disk_sets_with_preview_facts(app, conn):
+def test_a_dry_run_records_the_disk_sets_a_live_run_would(app, conn):
+    """#186: a dry run stores what the sync and the enrichment read, so the
+    panel's disk sets after it are exactly the ones a live run records."""
     seed_sources(conn)
     settings = replace(app.config['SETTINGS'], dry_run=False)
     assert scan(settings).status == 'finished'
     conn.execute("UPDATE media_items SET file_path=NULL WHERE plex_rating_key='300'")
     conn.commit()
     assert scan(replace(settings, dry_run=True)).status == 'finished'
-    assert sources_view(conn, settings) == SourcesView(2, '2021-01-01', 5)
-    assert conn.execute("SELECT disk FROM media_items WHERE plex_rating_key='300'").fetchone()[0] == 'disk3'
+    after_dry = (sources_view(conn, settings), conn.execute(
+        "SELECT disk FROM media_items WHERE plex_rating_key='300'").fetchone()[0])
+    assert after_dry[0] != SourcesView(2, '2021-01-01', 5)  # the dry run did record
+
+    assert scan(settings).status == 'finished'
+    assert (sources_view(conn, settings), conn.execute(
+        "SELECT disk FROM media_items WHERE plex_rating_key='300'").fetchone()[0]) == after_dry

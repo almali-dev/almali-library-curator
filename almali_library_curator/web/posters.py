@@ -113,8 +113,9 @@ def poster_response(media_item_id: int) -> Response:
 def stored_thumb(conn, media_item_id: int) -> str | None:
     """S3: the thumb the sync stored for the item, or for a dry run's row.
 
-    A dry run never writes the live ``media_items``, so its thumb travels in
-    the published snapshot; the item's own column wins when both carry one.
+    The thumb also travels in the published snapshot, for a row published
+    before the store held its item (dry runs before #186); the item's own
+    column wins when both carry one.
     #148 S4: the snapshot lookup names the two kinds explicitly, so it is an
     index search of ``idx_scan_rows_item`` instead of a scan of every row.
     """

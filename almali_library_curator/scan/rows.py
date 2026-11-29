@@ -130,8 +130,8 @@ def _scope_template(conn, settings) -> tuple[str, tuple]:
 
     ``None`` settings means no restriction, exactly as in the other screen
     builders, and so does a store with no proven-absent row: then every
-    stored id is in scope, including the ids of a dry run that never wrote a
-    media item. The column is left as :data:`_PREFIX` so one resolution
+    stored id is in scope, including the ids of a scan published before the
+    store held its media items (#186: a dry run stores them now). The column is left as :data:`_PREFIX` so one resolution
     serves every query that splices it in.
     """
     if settings is None:

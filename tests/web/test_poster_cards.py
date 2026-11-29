@@ -297,8 +297,8 @@ def test_a_dry_run_candidate_shows_the_thumb_through_scan_rows(app, conn, client
                             enrichment_step=lambda *args, **kwargs: {}).run('manual')
 
     assert report.status == 'finished'
-    # Nothing of the dry run's own database reached the live items.
-    assert conn.execute('SELECT COUNT(*) FROM media_items').fetchone()[0] == 0
+    # #186: a dry run now stores the synced item too.
+    assert conn.execute('SELECT COUNT(*) FROM media_items').fetchone()[0] == 1
     row = conn.execute("SELECT media_item_id, thumb FROM scan_rows WHERE kind = 'candidate'"
                        ).fetchone()
     assert row['thumb'] == MOVIE_THUMB
