@@ -155,6 +155,7 @@
   "state.marked": "Marcat",
   "state.leaving_soon": "Sortirà aviat",
   "state.protected": "Protegit",
+  "state.kept_forever": "Conservat per sempre",
   "state.deleted": "Eliminat",
   "state.cancelled": "Eliminació cancel·lada",
   "state.removal_failed": "L'eliminació ha fallat",

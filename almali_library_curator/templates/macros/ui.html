@@ -14,7 +14,7 @@
 
 {% macro state_badge(state) -%}
   {% set symbols = {'candidate': 'series', 'marked': 'clock', 'leaving_soon': 'clock',
-      'protected': 'shield', 'deleted': 'trash', 'cancelled': 'check', 'removal_failed': 'warning',
+      'protected': 'shield', 'kept_forever': 'shield', 'deleted': 'trash', 'cancelled': 'check', 'removal_failed': 'warning',
       'dry_run': 'power', 'real_deletion': 'warning', 'kill_switch_on': 'shield',
       'kill_switch_off': 'warning', 'unreadable': 'warning', 'unknown': 'warning'} %}
   {% set state = state if state in symbols else 'unknown' %}
@@ -152,6 +152,8 @@
       {{ poster(item.media_item_id, item.has_poster|default(false)) }}
       <div class="candidate-line-text">
         {{ type_badge(item.kind) }}
+        {# #182: what the owner already did with this row, kept or marked. #}
+        {% if item.state|default(none) %}{{ state_badge(item.state) }}{% endif %}
         {# #148 S1: the element around the title is only the title, so a row
            action can point at it and be told which row it acts on. #}
         <div class="candidate-title-line"{% if anchor %} id="{{ anchor }}-title"{% endif %}>

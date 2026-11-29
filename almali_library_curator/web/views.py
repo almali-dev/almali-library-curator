@@ -13,6 +13,7 @@ from almali_library_curator import __version__, library_scope, secret_store
 from almali_library_curator.config import PLEX_TOKEN_STORED, PLEX_TOKEN_UNREADABLE, SERVICE_KEY_FIELDS
 from almali_library_curator.detection import text
 from almali_library_curator.detection.models import Unit
+from almali_library_curator.protection.engine import keep_forever_detail
 from almali_library_curator.i18n import DEFAULT_LOCALE, translate
 from almali_library_curator.imdb import imdb_url
 from almali_library_curator.lifecycle.versions import suggest_kept_version
@@ -292,6 +293,33 @@ def _item(row):
         return None
 
 
+def _with_kept_forever(conn, items):
+    """#182: the Candidates rows the owner kept forever since the last scan.
+
+    Keeping writes a protection, and the cached rows change only at the next
+    scan, so the page reads the kept scopes of its own items in one query and
+    each row says it is kept. A keep of other seasons of the same series does
+    not mark this row.
+    """
+    wanted = sorted({item.media_item_id for item in items})
+    if not wanted:
+        return items
+    marks = ', '.join('?' for _ in wanted)
+    kept = {(row[0], row[1]) for row in conn.execute(
+        "SELECT media_item_id, detail FROM protections WHERE kind = 'keep_forever'"
+        f' AND media_item_id IN ({marks})', wanted)}
+
+    def is_kept(item):
+        try:
+            detail = keep_forever_detail(Unit(item.unit), item.seasons)
+        except ValueError:
+            return False
+        return (item.media_item_id, detail) in kept
+
+    return tuple(replace(item, kept_forever=True) if is_kept(item) else item
+                 for item in items)
+
+
 def _fill_tmdb_urls(conn, rows) -> None:
     """#162: the Rotten Tomatoes search for rows published without one.
 
@@ -331,6 +359,8 @@ def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
                                sort=chosen, scope=scope, type_=chosen_type, reverse=reverse)
     _fill_tmdb_urls(conn, rows)
     items = tuple(item for item in (_item(row) for row in rows) if item is not None)
+    if kind == 'candidate':
+        items = _with_kept_forever(conn, items)
     return ItemsView(items, scan_rows.category_counts(conn, kind, settings=settings,
                                                       scope=scope, type_=chosen_type),
                      _would(facts.run), facts.run, number, size, pages, total,

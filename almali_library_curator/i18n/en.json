@@ -155,6 +155,7 @@
   "state.marked": "Marked",
   "state.leaving_soon": "Leaving soon",
   "state.protected": "Protected",
+  "state.kept_forever": "Kept forever",
   "state.deleted": "Deleted",
   "state.cancelled": "Removal cancelled",
   "state.removal_failed": "Removal failed",

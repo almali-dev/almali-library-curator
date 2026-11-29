@@ -43,6 +43,9 @@ class ItemView:
     imdb_rating: float | None = None
     tmdb_rating: float | None = None
     tmdb_url: str | None = None
+    # #182: the owner kept this exact scope forever since the scan published
+    # the row; it moves to Protected at the next scan.
+    kept_forever: bool = False
 
     @property
     def has_poster(self) -> bool:
