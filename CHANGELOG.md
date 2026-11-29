@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-11-29
+
 ### Changed
 
 - A larger card title with its year, no Ratings label, and the reason at the
