@@ -125,14 +125,14 @@
       {% if item.kept_forever %}
         {% set actions = [dict(label_key='action.undo_keep', url=url_for('web.undo_keep_forever', media_item_id=item.media_item_id, lang=locale), fields=fields)] %}
       {% else %}
-        {% set actions = [dict(label_key='action.keep_forever', url=url_for('web.keep_forever', media_item_id=item.media_item_id, lang=locale), fields=fields)] %}
+        {% set actions = [dict(label_key='action.keep_forever', url=url_for('web.keep_forever', media_item_id=item.media_item_id, lang=locale), fields=fields, moves_to='protected')] %}
       {% endif %}
       {% if item.kept_forever %}
       {% elif request_id %}
         {% set ignored = actions.append(dict(label_key='action.undo', url=url_for('web.undo', request_id=request_id, lang=locale), fields=dict(view_fields, anchor=anchor))) %}
       {% else %}
         {# #64: the action that starts a deletion reads apart from the safe one. #}
-        {% set ignored = actions.append(dict(label_key='action.mark', url=url_for('web.mark', media_item_id=item.media_item_id, lang=locale), fields=fields, variant='danger')) %}
+        {% set ignored = actions.append(dict(label_key='action.mark', url=url_for('web.mark', media_item_id=item.media_item_id, lang=locale), fields=fields, variant='danger', moves_to='leaving_soon')) %}
       {% endif %}
       {{ candidate_row(dict(media_item_id=item.media_item_id, kind=item.unit, title=item.title, reason=reason_text(item.reason_parts, item.reason), size=item.size_bytes|size,
                             disk=item.disk, rating=item.rating, rating_source=item.rating_source,
@@ -204,7 +204,7 @@
           </div>
         </div>
         {% if not item.unreadable and item.state not in ('deleting', 'cancelling') %}
-          {{ row_actions([dict(label_key='action.keep_it', url=url_for('web.keep', request_id=item.id, lang=locale), fields=dict(view_fields, anchor=anchor))], describedby=anchor ~ '-title') }}
+          {{ row_actions([dict(label_key='action.keep_it', url=url_for('web.keep', request_id=item.id, lang=locale), fields=dict(view_fields, anchor=anchor), moves_to='candidates')], describedby=anchor ~ '-title') }}
         {% endif %}
       </article>
     {% else %}
@@ -247,7 +247,7 @@
     {% for item in model.protected.items %}
       {% set anchor = row_anchor('item', item.media_item_id, item.unit, item.seasons) %}
       {% set fields = dict(view_fields, unit=item.unit, seasons=item.seasons|join(','), anchor=anchor) if item.unit == 'seasons' else dict(view_fields, unit=item.unit, anchor=anchor) %}
-      {% set actions = [dict(label_key='action.undo_keep', url=url_for('web.undo_keep_forever', media_item_id=item.media_item_id, lang=locale), fields=fields)] if item.protection_kind == 'keep_forever' else [] %}
+      {% set actions = [dict(label_key='action.undo_keep', url=url_for('web.undo_keep_forever', media_item_id=item.media_item_id, lang=locale), fields=fields, moves_to='candidates')] if item.protection_kind == 'keep_forever' else [] %}
       {{ candidate_row(dict(media_item_id=item.media_item_id, kind=item.unit, title=item.title, reason=reason_text(item.protection_reason_parts, item.protection_reason), size=item.size_bytes|size,
                             disk=item.disk, rating=item.rating, rating_source=item.rating_source,
                             season_count=item.season_count, episode_count=item.episode_count,

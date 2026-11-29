@@ -261,7 +261,7 @@ def test_a_row_action_returns_to_the_same_filtered_view(app, conn, client, tab, 
     publisher(conn)
     html = page(client, tab=tab, type='movie').get_data(as_text=True)
     form = re.search(r'<form method="post" action="([^"]*' + form_action
-                     + r'[^"]*)">(.*?)</form>', html, re.S)
+                     + r'[^"]*)"[^>]*>(.*?)</form>', html, re.S)
     assert form, html[:400]
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
                              form.group(2)))
@@ -279,7 +279,7 @@ def test_a_row_action_returns_to_the_same_filtered_view(app, conn, client, tab, 
 def test_a_posted_unknown_type_is_dropped_from_the_redirect(app, conn, client):
     publish(conn)
     html = page(client, tab='candidates').get_data(as_text=True)
-    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)">(.*?)</form>', html, re.S)
+    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)"[^>]*>(.*?)</form>', html, re.S)
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
                              form.group(2)))
     fields['type'] = 'bogus'

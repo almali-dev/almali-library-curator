@@ -108,7 +108,7 @@ def start(client, origin='connections'):
 @pytest.mark.parametrize('path,origin', [('/connections', 'connections'), ('/setup?step=plex', 'setup')])
 def test_both_screens_offer_sign_in_with_plex(client, path, origin):
     html = client.get(path).get_data(as_text=True)
-    form = re.search(r'<form method="post" action="([^"]*?/connections/plex/signin[^"]*)">(.*?)</form>',
+    form = re.search(r'<form method="post" action="([^"]*?/connections/plex/signin[^"]*)"[^>]*>(.*?)</form>',
                      html, re.S)
     assert form and f'<input type="hidden" name="origin" value="{origin}"' in form.group(2)
     assert 'name="csrf_token"' in form.group(2)

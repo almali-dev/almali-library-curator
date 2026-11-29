@@ -40,7 +40,7 @@ def form_actions(fragment: str) -> list[str]:
 
 
 def post_row_action(client, html: str, anchor: str, action: str):
-    form = re.search(r'<form method="post" action="([^"]*/' + action + r'[^"]*)">(.*?)</form>',
+    form = re.search(r'<form method="post" action="([^"]*/' + action + r'[^"]*)"[^>]*>(.*?)</form>',
                      row(html, anchor), re.S)
     assert form, (anchor, action)
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
@@ -135,7 +135,7 @@ def test_cancelling_the_removal_brings_the_row_back(app, conn, client):
     identifiers = base.publish(conn)
     base.open_request(conn, identifiers['Gamma'], 5)
     leaving = page(client, tab='leaving_soon').get_data(as_text=True)
-    form = re.search(r'<form method="post" action="([^"]*/keep[^"]*)">(.*?)</form>', leaving, re.S)
+    form = re.search(r'<form method="post" action="([^"]*/keep[^"]*)"[^>]*>(.*?)</form>', leaving, re.S)
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form.group(2)))
 
     response = client.post(form.group(1).replace('&amp;', '&'), data=fields)

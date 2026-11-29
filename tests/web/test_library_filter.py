@@ -204,7 +204,7 @@ def test_a_row_action_returns_to_the_same_library(app, conn, client, tab, form_a
     publisher(conn)
     html = page(client, tab=tab, library='2').get_data(as_text=True)
     form = re.search(r'<form method="post" action="([^"]*' + form_action
-                     + r'[^"]*)">(.*?)</form>', html, re.S)
+                     + r'[^"]*)"[^>]*>(.*?)</form>', html, re.S)
     assert form, html[:400]
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
                              form.group(2)))
@@ -222,7 +222,7 @@ def test_a_row_action_returns_to_the_same_library(app, conn, client, tab, form_a
 def test_a_posted_bogus_library_is_dropped(app, conn, client):
     publish(conn)
     html = page(client, tab='candidates').get_data(as_text=True)
-    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)">(.*?)</form>', html, re.S)
+    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)"[^>]*>(.*?)</form>', html, re.S)
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
                              form.group(2)))
     fields['library'] = '"><script>'
