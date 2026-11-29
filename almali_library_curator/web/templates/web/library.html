@@ -1,5 +1,5 @@
 {% extends "web/_layout.html" %}
-{% from 'macros/ui.html' import icon, summary_card, tab_bar, category_filters, sort_filters, candidate_row, row_actions, state_badge, empty_state, redownload_warning, pager, poster, imdb_link with context %}
+{% from 'macros/ui.html' import icon, summary_card, tab_bar, category_filters, sort_filters, candidate_row, row_actions, state_badge, empty_state, redownload_warning, pager, poster, imdb_link, card_meta, score_group with context %}
 {% from 'web/_scan_status.html' import scan_status with context %}
 {% from 'web/_checklist.html' import setup_checklist with context %}
 
@@ -175,12 +175,14 @@
         <div class="candidate-description candidate-line">
           {{ poster(item.media_item_id, item.has_poster) }}
           <div class="candidate-line-text">
-            {{ state_badge(item.state if item.state in ('marked', 'removal_failed', 'unreadable') else 'leaving_soon') }}
+            <div class="card-badges">{{ state_badge(item.state if item.state in ('marked', 'removal_failed', 'unreadable') else 'leaving_soon') }}</div>
             {# #148 S1: the title carries the id its row action describes itself with. #}
             <div class="candidate-title-line" id="{{ anchor }}-title">
               <h3 class="candidate-title">{{ item.title }}</h3>
             </div>
-            {{ imdb_link(item.imdb_url, item.title, item.imdb_rating, item.tmdb_url, item.tmdb_rating) }}
+            {# #190: the same meta line and ratings group as every other card. #}
+            {{ card_meta(item.size_bytes|size, item.disk, item.library_title, unraid) }}
+            {{ score_group(item.title, imdb_url=item.imdb_url, imdb_rating=item.imdb_rating, tmdb_url=item.tmdb_url, tmdb_rating=item.tmdb_rating, show_plex=false) }}
             {% if item.days_left is not none %}
               <p class="days-left mono">{{ t(plural(item.days_left, 'leaving.days_left'), count=item.days_left) }}</p>
               {# #64: when the files go, and how many files that is. #}
@@ -201,13 +203,6 @@
             {% if not item.unreadable %}{{ redownload_warning(model.warnings.get(item.unit)) }}{% endif %}
           </div>
         </div>
-        <dl class="candidate-facts">
-          <div><dt>{{ t('item.size') }}</dt><dd class="mono">{{ item.size_bytes|size }}</dd></div>
-          {# #128: a disk the host filesystem can never report is not shown at all. #}
-          {% if unraid %}<div><dt>{{ t('item.disk') }}</dt><dd class="mono">{{ item.disk or t('item.unknown') }}</dd></div>{% endif %}
-          {# #183: the Plex library the item belongs to. #}
-          {% if item.library_title %}<div><dt>{{ t('item.library') }}</dt><dd>{{ item.library_title }}</dd></div>{% endif %}
-        </dl>
         {% if not item.unreadable and item.state not in ('deleting', 'cancelling') %}
           {{ row_actions([dict(label_key='action.keep_it', url=url_for('web.keep', request_id=item.id, lang=locale), fields=dict(view_fields, anchor=anchor))], describedby=anchor ~ '-title') }}
         {% endif %}

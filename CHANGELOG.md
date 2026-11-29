@@ -9,6 +9,17 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- The Library card reads in one column, with its ratings together (#190).
+  The owner chose design direction A ("Todo bajo el título"). Under the
+  title, one line names the Plex library (in cyan, with a folder icon), the
+  size and the disk. One "Ratings" group holds the rating Plex stored (with
+  its source, or a dash when there is none) beside the IMDb and TMDB buttons,
+  in the same chip format. The reason follows, and the actions close the card.
+  The fact column on the right is gone. Leaving soon uses the same meta line
+  and ratings group.
+
 ## [0.59.2] - 2026-11-29
 
 ### Fixed

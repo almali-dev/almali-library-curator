@@ -217,7 +217,9 @@ def test_unknown_facts_escape_actions_and_include_csrf_when_available(app):
             actions=[dict(label_key="action.undo", url="/undo", fields={"item_id": '<script>'})],
             csrf_token=lambda: "test-csrf-token",
         )
-    assert html.count("Unknown") == 2 and "None" not in html
+    # #190: the unknown disk still says Unknown; an unknown rating is a dash
+    # in the ratings group, named "No rating yet" for assistive technology.
+    assert html.count("Unknown") == 1 and "No rating yet" in html and "None" not in html
     assert '<input type="hidden" name="csrf_token" value="test-csrf-token"' in html
     assert "&lt;script&gt;" in html and "<script>" not in html
 

@@ -65,9 +65,10 @@ def card_libraries(html):
     for article in re.findall(r'<article class="candidate-row card[^"]*"[^>]*>(.*?)</article>',
                               html, re.S):
         title = re.search(r'<h3 class="candidate-title">([^<]+)</h3>', article).group(1)
-        library = re.search(r'<dt>' + re.escape(translate('item.library', 'en'))
-                            + r'</dt>\s*<dd[^>]*>([^<]*)</dd>', article)
-        names[title] = library.group(1).strip() if library else None
+        library = re.search(r'<dt[^>]*>' + re.escape(translate('item.library', 'en'))
+                            + r'</dt>\s*<dd[^>]*>(.*?)</dd>', article, re.S)
+        names[title] = (re.sub(r'<[^>]+>', '', library.group(1)).strip()
+                        if library else None)
     return names
 
 
@@ -255,7 +256,7 @@ def test_the_library_filter_and_name_are_translated(app, conn, client, locale):
     label = unescape(LIBRARY_NAV.search(html).group(1))
     assert label == translate('library.label', locale)
     assert library_links(html)['all'][2] == translate('library.all', locale)
-    assert ('<dt>' + translate('item.library', locale) + '</dt>') in unescape(html)
+    assert ('>' + translate('item.library', locale) + '</dt>') in unescape(html)
 
 
 def test_the_three_catalogs_share_the_library_keys():
