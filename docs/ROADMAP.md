@@ -11,7 +11,7 @@ This app moves through pre-release versions to a publishable **1.0.0**. Versioni
 
 ## Milestones
 
-Current version: **v0.57.0**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
+Current version: **v0.58.0**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
 
 | Version | ODD task | Status | Content |
 | --- | --- | --- | --- |
@@ -76,6 +76,7 @@ Current version: **v0.57.0**. Next: T17 (field test on the owner's Unraid server
 | `v0.55.0` | Issue #162 (follow-up) | Done | IMDb and TMDB score buttons instead of Rotten Tomatoes, since Plex rates series only with TMDB; every item is read again once for its scores (migration 023) |
 | `v0.56.0` | Issue #175 | Done | A somewhat larger card poster: 160x240 from 480 px wide |
 | `v0.57.0` | Issue #176 | Done | The Library lists filter by type: all, movies, series or seasons, with a count per type |
+| `v0.58.0` | Issue #177 | Done | The Library lists sort by score (IMDb, else TMDB) and any sort can be reversed |
 | `v1.0.0` | T15 | Planned | Release verification — **first publishable release** |
 
 **T11b** (split from T11) shipped as v0.20.0. **T14a** (repository ready to publish: README, changelog, licence, security policy, contributing guide and templates; pulled forward from T14) shipped inside v0.16.0 and takes no number of its own.
