@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-11-29
+
 ### Changed
 
 - The Library card reads in one column, with its ratings together (#190).
