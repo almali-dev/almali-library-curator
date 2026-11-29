@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 
 from almali_library_curator.plex.posters import is_poster_thumb
-from almali_library_curator.scan.rows import DEFAULT_SORT, SORTS
+from almali_library_curator.scan.rows import DEFAULT_SORT, DEFAULT_TYPE, SORTS, TYPES
 
 
 @dataclass(frozen=True)
@@ -66,6 +66,9 @@ LIBRARY_SORTS = SORTS
 LEAVING_DEFAULT_SORT = 'due'
 LEAVING_SORTS = (LEAVING_DEFAULT_SORT,) + SORTS
 
+# #176: the types every Library list can be filtered to.
+LIBRARY_TYPES = TYPES
+
 
 @dataclass(frozen=True)
 class ItemsView:
@@ -82,6 +85,9 @@ class ItemsView:
     has_previous: bool = False
     # #134: the order the rows were read in, default when none was asked.
     sort: str = DEFAULT_SORT
+    # #176: the type the rows were filtered to, and the count of every type.
+    type: str = DEFAULT_TYPE
+    type_counts: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -150,6 +156,10 @@ class LeavingView:
     # #134: the order the open items were read in (its own current order by
     # default: the soonest deletion date first).
     sort: str = LEAVING_DEFAULT_SORT
+    # #176: the type the open items were filtered to, and the count of every
+    # type among the open items.
+    type: str = DEFAULT_TYPE
+    type_counts: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

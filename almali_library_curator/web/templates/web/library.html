@@ -51,9 +51,9 @@
   </details>
 
   {% set tabs = [
-      dict(id='candidates', href=url_for('web.library', tab='candidates', lang=locale, **sort_args(sort, candidate_sorts)), label_key='nav.candidates', count=model.candidates.total),
-      dict(id='leaving_soon', href=url_for('web.library', tab='leaving_soon', lang=locale, **sort_args(sort, leaving_sorts)), label_key='nav.leaving_soon', count=model.leaving_soon.items|length),
-      dict(id='protected', href=url_for('web.library', tab='protected', lang=locale, **sort_args(sort, candidate_sorts)), label_key='nav.protected', count=model.protected.total)] %}
+      dict(id='candidates', href=url_for('web.library', tab='candidates', lang=locale, **dict(sort_args(sort, candidate_sorts), **type_args(type_filter))), label_key='nav.candidates', count=model.candidates.total),
+      dict(id='leaving_soon', href=url_for('web.library', tab='leaving_soon', lang=locale, **dict(sort_args(sort, leaving_sorts), **type_args(type_filter))), label_key='nav.leaving_soon', count=model.leaving_soon.items|length),
+      dict(id='protected', href=url_for('web.library', tab='protected', lang=locale, **dict(sort_args(sort, candidate_sorts), **type_args(type_filter))), label_key='nav.protected', count=model.protected.total)] %}
   {{ tab_bar(tabs, model.tab) }}
   </div>
 
@@ -65,18 +65,31 @@
   {# #148: the rows' h3s sit under a heading that names the list shown. #}
   <h2 class="visually-hidden">{{ t('nav.leaving_soon' if model.tab == 'leaving_soon' else 'nav.protected' if model.tab == 'protected' else 'nav.candidates') }}</h2>
 
+  {# #176: the type filter of the list shown, combined with its category and
+     its sort, with a count per type. #}
+  {% macro type_buttons(tab, counts, active, extra={}) -%}
+    {% set types = [] %}
+    {% for id in library_types %}
+      {% set ignored = types.append(dict(id=id, label_key='type.' ~ id, count=counts.get(id, 0),
+                                         href=url_for('web.library', tab=tab, lang=locale, **dict(extra, **type_args(id))))) %}
+    {% endfor %}
+    {{ category_filters(types, active, 'type.label', 'type-filters') }}
+  {%- endmacro %}
+
   {% if model.tab == 'candidates' %}
+    {{ type_buttons('candidates', model.candidates.type_counts, model.candidates.type,
+                   dict(sort_args(sort, candidate_sorts), **({'category': category} if category != 'all' else {}))) }}
     {% set filters = [] %}
     {% for id in ('all', 'stalled_series', 'never_watched', 'cancelled_no_viewers', 'seasons_everyone_finished', 'running_series_finished_seasons', 'movies_not_rewatched') %}
       {% set ignored = filters.append(dict(id=id, label_key='category.' ~ id, count=model.candidates.category_counts.get(id, 0),
-                                           href=url_for('web.library', tab='candidates', category=id, lang=locale, **sort_args(sort, candidate_sorts)))) %}
+                                           href=url_for('web.library', tab='candidates', category=id, lang=locale, **dict(sort_args(sort, candidate_sorts), **type_args(type_filter))))) %}
     {% endfor %}
     {{ category_filters(filters, category) }}
     {# #134: the order of the list, chosen here and kept in the URL. #}
     {% set sorts = [] %}
     {% for id in candidate_sorts %}
       {% set ignored = sorts.append(dict(id=id, label_key='sort.' ~ id,
-                                         href=url_for('web.library', tab='candidates', sort=id, lang=locale, **({'category': category} if category != 'all' else {})))) %}
+                                         href=url_for('web.library', tab='candidates', sort=id, lang=locale, **dict(({'category': category} if category != 'all' else {}), **type_args(type_filter))))) %}
     {% endfor %}
     {{ sort_filters(sorts, model.candidates.sort) }}
     <p class="helper-line text-muted">{{ t('candidates.helper') }}</p>
@@ -116,13 +129,14 @@
     {{ pager(model.candidates, library_page_url) }}
 
   {% elif model.tab == 'leaving_soon' %}
+    {{ type_buttons('leaving_soon', model.leaving_soon.type_counts, model.leaving_soon.type, sort_args(sort, leaving_sorts)) }}
     {% set sorts = [] %}
     {% for id in leaving_sorts %}
       {% set ignored = sorts.append(dict(id=id, label_key='sort.' ~ id,
-                                         href=url_for('web.library', tab='leaving_soon', sort=id, lang=locale))) %}
+                                         href=url_for('web.library', tab='leaving_soon', sort=id, lang=locale, **type_args(type_filter)))) %}
     {% endfor %}
     {{ sort_filters(sorts, model.leaving_soon.sort) }}
-    {% set view_fields = row_view_fields(model.tab, sort=model.leaving_soon.sort) %}
+    {% set view_fields = row_view_fields(model.tab, sort=model.leaving_soon.sort, type_=model.leaving_soon.type) %}
     {% for item in model.leaving_soon.items %}
       {% set anchor = row_anchor('request', item.id) %}
       <article class="candidate-row card leaving-row" id="{{ anchor }}">
@@ -188,10 +202,11 @@
     {% endif %}
 
   {% else %}
+    {{ type_buttons('protected', model.protected.type_counts, model.protected.type, sort_args(sort, candidate_sorts)) }}
     {% set sorts = [] %}
     {% for id in candidate_sorts %}
       {% set ignored = sorts.append(dict(id=id, label_key='sort.' ~ id,
-                                         href=url_for('web.library', tab='protected', sort=id, lang=locale))) %}
+                                         href=url_for('web.library', tab='protected', sort=id, lang=locale, **type_args(type_filter)))) %}
     {% endfor %}
     {{ sort_filters(sorts, model.protected.sort) }}
     {% set view_fields = row_view_fields(model.tab, category, model.protected) %}

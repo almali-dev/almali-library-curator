@@ -9,6 +9,14 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Added
+
+- The Library lists filter by type (#176): All, Movies, Series or Seasons,
+  with a count per type. The choice lives in the `type` parameter of the
+  link, combines with the detection category and the sort (each count is
+  within the other filter), and survives the tabs, the pager and a row
+  action. On Leaving soon, an extra version counts as a movie.
+
 ### Changed
 
 - The card poster is somewhat larger (#175): 160x240 from 480 px wide, up

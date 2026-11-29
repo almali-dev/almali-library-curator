@@ -90,6 +90,10 @@ every result shown in place with its reason, size, disk and rating.
   parameter of the link, so a refresh, a shared link, the pager and the return
   from a row action all rebuild the same list. Candidates and Protected open
   by size; Leaving soon opens by the soonest deletion date, as it always did.
+- **Only the type you want**: each list filters to all, movies, series or
+  seasons, with a count per type. The choice lives in the `type` parameter,
+  combines with the detection category and the sort, and survives the tabs,
+  the pager and a row action.
 - **Plex is the only required connection.** Sonarr, Radarr, Tautulli and TMDB
   are optional and the app degrades cleanly without them. Connect Plex by
   signing in with your Plex account or by typing an address and token.

@@ -313,31 +313,41 @@ def _fill_tmdb_urls(conn, rows) -> None:
 
 
 def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
-               settings=None, facts=None, sort=None, scope=None) -> ItemsView:
+               settings=None, facts=None, sort=None, scope=None, type_=None) -> ItemsView:
     """One page of one kind of scan row, counted and ordered in SQL."""
     facts = facts if facts is not None else _Page(conn, settings)
     scope = scope if scope is not None else scan_rows.Scope(conn, settings)
     size = _page_size(per_page)
     chosen = scan_rows.active_sort(sort)
+    chosen_type = scan_rows.active_type(type_)
     total = scan_rows.count_rows(conn, kind, category=category, settings=settings,
-                                 scope=scope)[0]
+                                 scope=scope, type_=chosen_type)[0]
     pages = max(1, -(-total // size))
     # A page past the end answers the last one, as History does.
     number = min(max(1, int(page or 1)), pages)
     rows = scan_rows.page_rows(conn, kind, category=category, limit=size,
                                offset=(number - 1) * size, settings=settings,
-                               sort=chosen, scope=scope)
+                               sort=chosen, scope=scope, type_=chosen_type)
     _fill_tmdb_urls(conn, rows)
     items = tuple(item for item in (_item(row) for row in rows) if item is not None)
     return ItemsView(items, scan_rows.category_counts(conn, kind, settings=settings,
-                                                      scope=scope),
+                                                      scope=scope, type_=chosen_type),
                      _would(facts.run), facts.run, number, size, pages, total,
-                     number < pages, number > 1, chosen)
+                     number < pages, number > 1, chosen, chosen_type,
+                     scan_rows.type_counts(conn, kind, category=category,
+                                           settings=settings, scope=scope))
 
 
-def _tab_view(kind, totals, facts, per_page) -> ItemsView:
-    """The tab count of a tab this request does not build, without its rows."""
+def _tab_view(kind, totals, facts, per_page, *, conn=None, scope=None,
+              type_=None) -> ItemsView:
+    """The tab count of a tab this request does not build, without its rows.
+
+    #176: with a type chosen, the count is of that type, as the tab's link
+    carries it.
+    """
     total = totals.get(kind, (0, 0))[0]
+    if conn is not None and scan_rows.active_type(type_) != scan_rows.DEFAULT_TYPE:
+        total = scan_rows.count_rows(conn, kind, scope=scope, type_=type_)[0]
     return ItemsView((), {'all': total} if total else {}, _would(facts.run),
                      facts.run, 1, _page_size(per_page), 1, total)
 
@@ -1213,8 +1223,26 @@ def settings_view(conn, settings, *, errors=None) -> SettingsView:
                         errors or {})
 
 
+def _leaving_by_type(leaving: LeavingView, type_) -> LeavingView:
+    """The open removals of one type, with the count of every type (#176).
+
+    An extra version is a movie's: the Movies filter keeps it. An unreadable
+    request has no type, so only All shows it.
+    """
+    units = {name: (*scan_rows.TYPE_UNITS[name], *(('version',) if name == 'movie' else ()))
+             for name in scan_rows.TYPE_UNITS}
+    counts = {'all': len(leaving.items),
+              **{name: sum(1 for item in leaving.items if item.unit in kept)
+                 for name, kept in units.items()}}
+    chosen = scan_rows.active_type(type_)
+    items = (leaving.items if chosen == scan_rows.DEFAULT_TYPE
+             else tuple(item for item in leaving.items if item.unit in units[chosen]))
+    return replace(leaving, items=items, type=chosen, type_counts=counts)
+
+
 def library_view(conn, settings, *, tab='candidates', category=None, clock=now,
-                 locale=None, page=1, per_page=LIBRARY_PAGE_SIZE, sort=None) -> LibraryView:
+                 locale=None, page=1, per_page=LIBRARY_PAGE_SIZE, sort=None,
+                 type_=None) -> LibraryView:
     """The Library screen, with only the tab the owner asked for built (#48).
 
     The candidate and protected tables read one page of the cached scan rows
@@ -1231,16 +1259,20 @@ def library_view(conn, settings, *, tab='candidates', category=None, clock=now,
     if tab == 'candidates':
         candidates = _page_view(conn, 'candidate', category=category, page=page,
                                 per_page=per_page, settings=settings, facts=facts, sort=sort,
-                                scope=scope)
+                                scope=scope, type_=type_)
     if tab == 'protected':
         protected = _page_view(conn, 'protected', page=page, per_page=per_page,
-                               settings=settings, facts=facts, sort=sort, scope=scope)
-    candidates = candidates or _tab_view('candidate', totals, facts, per_page)
-    protected = protected or _tab_view('protected', totals, facts, per_page)
+                               settings=settings, facts=facts, sort=sort, scope=scope,
+                               type_=type_)
+    candidates = candidates or _tab_view('candidate', totals, facts, per_page,
+                                         conn=conn, scope=scope, type_=type_)
+    protected = protected or _tab_view('protected', totals, facts, per_page,
+                                       conn=conn, scope=scope, type_=type_)
     leaving = leaving_soon_view(conn, settings, clock=clock, facts=facts, locale=locale,
                                 sort=sort, cancelled=tab == 'leaving_soon')
-    return LibraryView(_summary(conn, settings, totals, leaving, facts.run, scope=scope),
-                       candidates, protected, leaving,
+    # The summary counts every open removal; the list shows the chosen type.
+    summary = _summary(conn, settings, totals, leaving, facts.run, scope=scope)
+    return LibraryView(summary, candidates, protected, _leaving_by_type(leaving, type_),
                        sources_view(conn, settings), tab, redownload_warnings(settings),
                        dry_run=settings.dry_run, kill_switch=kill_switch_enabled(conn))
 

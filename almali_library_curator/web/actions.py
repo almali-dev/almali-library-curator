@@ -37,7 +37,7 @@ from almali_library_curator.web.forms import (
     boolean, validate_plex_connection, validate_service_connection, validate_settings,
 )
 from almali_library_curator.web.models import (
-    LEAVING_SORTS, LIBRARY_MAX_PAGE_SIZE, LIBRARY_TABS,
+    LEAVING_SORTS, LIBRARY_MAX_PAGE_SIZE, LIBRARY_TABS, LIBRARY_TYPES,
 )
 from almali_library_curator.web.resources import get_db, get_settings
 from almali_library_curator.web.views import (
@@ -186,6 +186,9 @@ ROW_CATEGORIES = frozenset(member.value for member in Category)
 # #134: the orders a Library list can be in, so a posted one is accepted only
 # when the screen itself could have offered it.
 ROW_SORTS = frozenset(LEAVING_SORTS)
+# #176: the types a Library list can be filtered to; All is the default and
+# never travels.
+ROW_TYPES = frozenset(LIBRARY_TYPES) - {'all'}
 # The paging a row action carries back: the page the screen was on, bounded so
 # no posted number becomes an unbounded offset.
 ROW_MAX_PAGE = 10_000
@@ -217,6 +220,9 @@ def _posted_view():
     sort = request.form.get('sort', '')
     if sort in ROW_SORTS:
         params['sort'] = sort
+    type_ = request.form.get('type', '')
+    if type_ in ROW_TYPES:
+        params['type'] = type_
     page = _bounded_number(request.form.get('page'), ROW_MAX_PAGE)
     if page is not None:
         params['page'] = page

@@ -43,8 +43,9 @@
   </nav>
 {%- endmacro %}
 
-{% macro category_filters(categories, active='all') -%}
-  <nav class="category-filters" aria-label="{{ t('category.label') }}">
+{# #176: the same buttons filter by type, as a second named navigation. #}
+{% macro category_filters(categories, active='all', label_key='category.label', extra_class='') -%}
+  <nav class="category-filters{{ ' ' ~ extra_class if extra_class }}" aria-label="{{ t(label_key) }}">
     {% for category in categories %}
       <a class="btn filter-button{% if category.id == active %} active{% endif %}" href="{{ category.href }}"
          {% if category.id == active %}aria-current="page"{% endif %}>{% if category.id == active %}{{ icon('check') }}{% endif %}{{ t(category.label_key) }} <span class="count">{{ category.count }}</span></a>
