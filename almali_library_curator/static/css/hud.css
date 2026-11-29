@@ -129,7 +129,9 @@ img, svg { max-width: 100%; }
 /* #63: the row a row action returned to. The page lands on it, and the frame
    plus glow say so without relying on a scroll position nobody can see. */
 .candidate-row:target { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--border-hi), 0 0 12px var(--cyan-dim); }
-.candidate-title { margin: var(--space-2) 0; font-size: 0.875rem; font-weight: 600; letter-spacing: 1px; }
+/* #193: a somewhat larger title, its year after it in a lighter weight. */
+.candidate-title { margin: var(--space-2) 0; font-size: 1.125rem; font-weight: 600; letter-spacing: 1px; }
+.candidate-year { font-weight: 400; color: var(--muted); }
 .candidate-reason { margin: 0; }
 .candidate-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
 .candidate-facts dt { font-size: 0.6875rem; color: var(--muted); }
@@ -143,7 +145,6 @@ img, svg { max-width: 100%; }
 .card-meta .icon { width: 1em; height: 1em; color: var(--muted); }
 .card-library, .card-library .icon { color: var(--cyan); }
 .score-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: var(--space-1); }
-.score-group-label { font-size: 0.6875rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-right: var(--space-1); }
 .score-item { display: inline-flex; align-items: center; min-height: 44px; }
 .score-badge--plex { background: var(--elevated); color: var(--plex); border: 1px solid var(--plex); }
 .score-badge--plex .icon { width: 12px; height: 12px; fill: currentColor; }
@@ -156,7 +157,10 @@ img, svg { max-width: 100%; }
    at 320 px. #175: 160x240 from 480 px ("una mica mes gran" than #153's
    128x192); the 240x360 transcoded poster still covers it at 1.5x. */
 .candidate-line { display: flex; gap: var(--space-3); align-items: flex-start; }
-.candidate-line-text { flex: 1 1 auto; min-width: 0; }
+/* #193: the text column is as tall as the poster, so the reason (.card-foot)
+   sits at its bottom, level with the bottom of the poster. */
+.candidate-line-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-self: stretch; }
+.card-foot { margin-top: auto; padding-top: var(--space-2); }
 .poster { display: block; flex: 0 0 auto; width: 64px; height: 96px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--elevated); object-fit: cover; }
 .poster--none { display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .poster--none .icon { width: 24px; height: 24px; }

@@ -48,6 +48,8 @@ class ItemView:
     kept_forever: bool = False
     # #183: the title of the Plex library the item belongs to.
     library_title: str | None = None
+    # #193: the item's year, shown after its title.
+    year: int | None = None
 
     @property
     def has_poster(self) -> bool:
@@ -141,6 +143,8 @@ class LeavingItem:
     tmdb_url: str | None = None
     # #183: the Plex library of the item the request belongs to.
     library_title: str | None = None
+    # #193: the item's year, shown after its title.
+    year: int | None = None
     library_key: str | None = None
 
     @property

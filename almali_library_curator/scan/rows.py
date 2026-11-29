@@ -356,6 +356,17 @@ def library_titles(conn, media_item_ids) -> dict[int, str]:
         f' WHERE mi.id IN ({marks})', wanted)}
 
 
+def item_years(conn, media_item_ids) -> dict[int, int]:
+    """The year of each of those items that has one (#193), in one query."""
+    wanted = sorted(set(media_item_ids))
+    if not wanted:
+        return {}
+    marks = ', '.join('?' for _ in wanted)
+    return {int(row[0]): int(row[1]) for row in conn.execute(
+        f'SELECT id, year FROM media_items WHERE id IN ({marks}) AND year IS NOT NULL',
+        wanted)}
+
+
 def libraries(conn, settings) -> tuple[tuple[str, str], ...]:
     """The curated Plex libraries a list can be filtered to (#183): key and
     title, by title."""
