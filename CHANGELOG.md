@@ -9,6 +9,16 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- A kept or marked Candidates row now says so (#182). Keep forever only takes
+  effect in the list at the next scan, so the row used to look unchanged and
+  only the outline of the last action moved, as if the earlier row had been
+  deselected. Now a kept row shows a "Kept forever" badge and offers only
+  "Undo keep forever" until the next scan moves it to Protected, and a
+  marked row shows a "Marked" badge beside its Undo. Every row keeps its own
+  state, however many are kept or marked.
+
 ## [0.58.0] - 2026-11-29
 
 ### Added

@@ -181,7 +181,7 @@ img, svg { max-width: 100%; }
 .row-actions form { min-width: 0; }
 .badge { display: inline-flex; align-items: center; gap: 0.4em; max-width: 100%; white-space: normal; line-height: 1.5; padding: 0.25em 0.5em; border: 1px solid var(--border-hi); background: var(--hdd-bg); color: var(--fg); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; }
 .badge .icon { width: 1em; height: 1em; }
-.state-protected, .state-cancelled { color: var(--ram); background: var(--ram-bg); }
+.state-protected, .state-kept_forever, .state-cancelled { color: var(--ram); background: var(--ram-bg); }
 .state-marked, .state-leaving_soon, .state-dry_run { color: var(--ssd); background: var(--ssd-bg); }
 .state-removal_failed, .state-unreadable { color: #ff8e8e; background: #3e0202; }
 /* S3: the first-run checklist states. Each one also carries its icon and word. */
