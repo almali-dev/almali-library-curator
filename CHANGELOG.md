@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-11-29
+
 ### Added
 
 - Every Library card names its Plex library, and the lists filter by it
