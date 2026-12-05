@@ -9,6 +9,12 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Tests
+
+- A test pins that an unknown stored kill-switch value (for example `bogus`)
+  keeps the kill switch on and blocks deletions: no Radarr or Sonarr request,
+  the request stays `recheck_passed` and its files stay on disk (#233).
+
 ## [0.65.0] - 2026-12-05
 
 Upgrade notes: Migrations 024 and 025 add indexes only; no row changes.

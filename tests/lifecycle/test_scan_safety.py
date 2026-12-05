@@ -99,6 +99,25 @@ def test_kill_switch_is_read_again_between_batch_claims(conn, tmp_path):
         assert executor.run_deletions(passed_ids=[second.id]).outcomes[0].status == "deleted"
 
 
+def test_an_unknown_stored_kill_switch_value_fails_closed_and_blocks_deletions(conn, tmp_path):
+    from almali_library_curator.lifecycle.safety import kill_switch_enabled
+
+    scenario = Scenario(conn, tmp_path)
+    request = scenario.add()
+    conn.execute(
+        "INSERT INTO app_meta (key, value) VALUES ('kill_switch', 'bogus')"
+        " ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    )
+    conn.commit()
+    assert kill_switch_enabled(conn) is True
+    with scenario.executor() as (executor, radarr, sonarr):
+        outcome = executor.run_deletions(passed_ids=[request.id]).outcomes[0]
+        assert outcome.status == "blocked_by_kill_switch"
+        assert radarr.requests == sonarr.requests == []
+    assert scenario.row(request)["state"] == "recheck_passed"
+    assert all(path.exists() for path in scenario.paths[1])
+
+
 def test_switch_flipped_during_file_preflight_wins_before_claim(conn, tmp_path):
     import os
     from almali_library_curator.lifecycle.safety import set_kill_switch
