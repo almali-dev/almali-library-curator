@@ -1,7 +1,7 @@
 {% extends "web/_layout.html" %}
 {% from 'macros/ui.html' import icon with context %}
 
-{% block page_title %}{{ t(title_key) }}{% endblock %}
+{% block page_title %}{{ t(title_key, **params) }}{% endblock %}
 
 {% block content %}
   <section class="card confirm-action" aria-labelledby="confirm-heading">
