@@ -184,6 +184,15 @@ class LeavingView:
     # 'all'), and the count of every library among the open items.
     library: str = 'all'
     library_counts: dict[str, int] = field(default_factory=dict)
+    # #210: the page of the open items the Leaving soon tab shows, with the
+    # same pager fields as Candidates; ``total`` counts every open item of
+    # the chosen type and library, on every page.
+    page: int = 1
+    pages: int = 1
+    per_page: int = 50
+    total: int = 0
+    has_next: bool = False
+    has_previous: bool = False
 
 
 @dataclass(frozen=True)
