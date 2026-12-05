@@ -308,3 +308,50 @@ def test_the_versions_a_sync_stored_reach_the_screen(conn):
         ("4k", "hevc", 25_000, 40 * 1024**3),
         ("1080", "h264", 8_000, 12 * 1024**3),
     ]
+
+
+class RowCountingConnection:
+    """The view's connection, counting every row its statements return (#214)."""
+
+    def __init__(self, conn):
+        self.conn, self.rows = conn, 0
+
+    def execute(self, *args):
+        rows = self.conn.execute(*args).fetchall()
+        self.rows += len(rows)
+        return _Rows(rows)
+
+    def __getattr__(self, name):
+        return getattr(self.conn, name)
+
+
+class _Rows(list):
+    def fetchall(self):
+        return list(self)
+
+    def fetchone(self):
+        return self[0] if self else None
+
+
+def test_unduplicated_items_are_never_read_into_the_screen(conn):
+    """#214: the grouping happens in SQL, so a large library adds no rows."""
+    movies = seed_library_row(conn, "1", "Movies")
+    other = seed_library_row(conn, "2", "Movies 4K")
+    seed_movie(conn, movies, "d1", "Dune", tmdb_id=900)
+    seed_movie(conn, other, "d2", "Dune", tmdb_id=900)
+    two_version_item(conn, "v1", "Heat", tmdb_id=901)
+    small = RowCountingConnection(conn)
+    before = duplicates_view(small, None)
+
+    conn.executemany(
+        "INSERT INTO media_items (library_id, plex_rating_key, title, item_type, tmdb_id)"
+        " VALUES (?, ?, ?, 'movie', ?)",
+        [(movies, f"u{index}", f"Unique {index}", 10_000 + index) for index in range(500)])
+    conn.commit()
+    large = RowCountingConnection(conn)
+    after = duplicates_view(large, None)
+
+    assert after == before
+    assert [group.title for group in after.same_title] == ["Dune"]
+    assert [group.title for group in after.versions] == ["Heat"]
+    assert large.rows == small.rows, (small.rows, large.rows)
