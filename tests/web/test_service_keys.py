@@ -409,6 +409,21 @@ def test_forgetting_a_service_key_asks_first_with_its_own_name(client, config_di
     assert resolved_key(config_dir, service) == KEY
 
 
+def test_the_forget_confirmation_heading_and_tab_title_name_the_service(client, config_dir, service):
+    """#204: the page heading and the tab title fill {service}, not only the card heading."""
+    store(config_dir, service)
+
+    html = client.post(f'/connections/{service.name}/forget',
+                       data={'origin': 'connections'}).get_data(as_text=True)
+
+    expected = EN['confirm.forget_service.title'].replace('{service}', service.brand)
+    heading = re.search(r'<h1 class="page-title">(.*?)</h1>', html, re.S).group(1).strip()
+    tab = re.search(r'<title>(.*?)</title>', html, re.S).group(1)
+    assert heading == expected
+    assert tab.startswith(expected + ' · ')
+    assert '{service}' not in html
+
+
 def test_a_cancelled_forget_deletes_nothing(client, config_dir, service):
     store(config_dir, service)
     before = snapshot(client.application)

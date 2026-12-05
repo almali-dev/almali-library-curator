@@ -136,3 +136,19 @@ def test_history_names_the_version(app, conn, client):
     page = text_of(client.get("/history?lang=en"))
 
     assert "Heat · 1080 · h264" in page
+
+
+def test_the_confirmation_heading_and_tab_title_name_the_item(app, conn, client):
+    """#204: the page heading and the tab title fill {title}, in every language."""
+    heat = seed(conn)
+
+    for lang in ("en", "ca", "es"):
+        html = client.post(f"/items/{heat}/versions/502/remove?lang={lang}",
+                           data={"file_path": HD}).get_data(as_text=True)
+
+        expected = unescape(translate("confirm.remove_version.title", lang)).replace("{title}", "Heat")
+        heading = unescape(re.search(r'<h1 class="page-title">(.*?)</h1>', html, re.S).group(1)).strip()
+        tab = unescape(re.search(r"<title>(.*?)</title>", html, re.S).group(1))
+        assert heading == expected
+        assert tab.startswith(expected + " · ")
+        assert "{title}" not in unescape(html)
