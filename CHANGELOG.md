@@ -56,6 +56,9 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ### Changed
 
+- The rating and score sorts of the Library lists read an index (migration
+  025: `idx_scan_rows_rating`, `idx_scan_rows_score`) instead of sorting
+  every filtered row on each page (#216). Additive: no row changes.
 - The History page reads each event's item in the same statement as the
   events, so a page runs the same statements however many events it shows,
   and migration 024 adds a covering index on `removal_events(outcome,
