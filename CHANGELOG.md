@@ -9,6 +9,54 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- The rating and score sorts of the Library lists read an index (migration
+  025: `idx_scan_rows_rating`, `idx_scan_rows_score`) instead of sorting
+  every filtered row on each page (#216). Additive: no row changes.
+- The History page reads each event's item in the same statement as the
+  events, so a page runs the same statements however many events it shows,
+  and migration 024 adds a covering index on `removal_events(outcome,
+  occurred_at, freed_bytes)` for the deleted sums of the Library summary and
+  the History months (#215). Additive: no row changes.
+- The Duplicates page groups the same title in SQL, so titles held by only
+  one library are never read, and reads the version count and size of every
+  item in one grouped pass instead of two subqueries per item (#214).
+- The poster cache under `/config/posters` stays bounded: after each scan
+  the images and markers no stored thumb names any more (old artwork) and
+  stale temporary files are removed. A failed prune only logs
+  `poster_cache_prune_failed`; the scan still finishes (#209).
+- A poster Plex has no image for (a 404, a refused redirect, a non-image or
+  oversized answer) is remembered for an hour, so its card no longer asks
+  Plex on every view, and its placeholder may stay five minutes in the
+  browser (`private, max-age=300`). An outage keeps the one-minute cooldown
+  and its uncached placeholder (#212).
+- Poster fetches share one Plex client per process (one connection pool,
+  one throttle, now lock-guarded), and concurrent misses for one poster
+  fetch it once (#213).
+- Each request no longer repeats setup work when nothing changed (#217):
+  the settings are cached per process, keyed by `settings.json`,
+  `secrets.json`, `secrets.key` (inode, modification time, size) and the
+  `ALC_*` environment, so a save or a forgotten key is still seen by the next
+  request; a database file this process already prepared (owner-only, WAL)
+  skips the chmods and the WAL switch, unless its mode or a sidecar's was
+  widened since; and `asset_url` reads each static asset once per request.
+- A Candidates page reads the marked rows once per request and excludes
+  them with one lookup, instead of re-checking every row against the open
+  removal requests in each of its eight statements, and the counts the page
+  already knows (the unfiltered total, the filtered total) are no longer
+  counted again for the category and library buttons (#211).
+- Leaving soon is paged like Candidates: 50 open removals a page, with the
+  same pager, while the tab, the type and library buttons and the summary
+  still count every open removal. The versions of every version request are
+  read in one statement for the page instead of one each, on every tab
+  (#210, part).
+- Only the Tabler CSS the app uses is shipped: `tabler.min.css` is 49 kB
+  instead of 548 kB, cut by PurgeCSS from the app's templates, scripts and
+  Python (`static/vendor/tabler/1.0.0-beta20/TRIMMED.md` has the command).
+  Every screen draws pixel for pixel as with the full file at 320, 390 and
+  1280 px (#218).
+
 ## [0.64.0] - 2026-12-05
 
 ### Fixed
@@ -53,69 +101,6 @@ While pre-1.0, every completed task bumps the minor version (see the
   Protected cards, and a series or seasons card says what it deletes
   ("Whole series · 3 seasons · 6 episodes", or the episodes of its seasons).
   A movie or one version shows the movie badge and no scope line (#206).
-
-### Changed
-
-- The rating and score sorts of the Library lists read an index (migration
-  025: `idx_scan_rows_rating`, `idx_scan_rows_score`) instead of sorting
-  every filtered row on each page (#216). Additive: no row changes.
-- The History page reads each event's item in the same statement as the
-  events, so a page runs the same statements however many events it shows,
-  and migration 024 adds a covering index on `removal_events(outcome,
-  occurred_at, freed_bytes)` for the deleted sums of the Library summary and
-  the History months (#215). Additive: no row changes.
-- The Duplicates page groups the same title in SQL, so titles held by only
-  one library are never read, and reads the version count and size of every
-  item in one grouped pass instead of two subqueries per item (#214).
-
-### Changed
-
-- The poster cache under `/config/posters` stays bounded: after each scan
-  the images and markers no stored thumb names any more (old artwork) and
-  stale temporary files are removed. A failed prune only logs
-  `poster_cache_prune_failed`; the scan still finishes (#209).
-- A poster Plex has no image for (a 404, a refused redirect, a non-image or
-  oversized answer) is remembered for an hour, so its card no longer asks
-  Plex on every view, and its placeholder may stay five minutes in the
-  browser (`private, max-age=300`). An outage keeps the one-minute cooldown
-  and its uncached placeholder (#212).
-- Poster fetches share one Plex client per process (one connection pool,
-  one throttle, now lock-guarded), and concurrent misses for one poster
-  fetch it once (#213).
-
-### Changed
-
-- Each request no longer repeats setup work when nothing changed (#217):
-  the settings are cached per process, keyed by `settings.json`,
-  `secrets.json`, `secrets.key` (inode, modification time, size) and the
-  `ALC_*` environment, so a save or a forgotten key is still seen by the next
-  request; a database file this process already prepared (owner-only, WAL)
-  skips the chmods and the WAL switch, unless its mode or a sidecar's was
-  widened since; and `asset_url` reads each static asset once per request.
-
-### Changed
-
-- A Candidates page reads the marked rows once per request and excludes
-  them with one lookup, instead of re-checking every row against the open
-  removal requests in each of its eight statements, and the counts the page
-  already knows (the unfiltered total, the filtered total) are no longer
-  counted again for the category and library buttons (#211).
-
-### Changed
-
-- Leaving soon is paged like Candidates: 50 open removals a page, with the
-  same pager, while the tab, the type and library buttons and the summary
-  still count every open removal. The versions of every version request are
-  read in one statement for the page instead of one each, on every tab
-  (#210, part).
-
-### Changed
-
-- Only the Tabler CSS the app uses is shipped: `tabler.min.css` is 49 kB
-  instead of 548 kB, cut by PurgeCSS from the app's templates, scripts and
-  Python (`static/vendor/tabler/1.0.0-beta20/TRIMMED.md` has the command).
-  Every screen draws pixel for pixel as with the full file at 320, 390 and
-  1280 px (#218).
 
 ## [0.63.0] - 2026-12-05
 
