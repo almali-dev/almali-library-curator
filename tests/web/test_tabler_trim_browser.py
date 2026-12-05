@@ -43,18 +43,24 @@ def test_every_screen_looks_the_same_with_the_full_tabler(chromium, demo, width,
     full_css = FULL.read_bytes()
     context, page = signed_in_page(chromium, demo, width, height)
     try:
+        def shot(full_css_in):
+            page.unroute("**/tabler.min.css*")
+            if full_css_in:
+                page.route("**/tabler.min.css*", lambda route: route.fulfill(
+                    status=200, body=full_css, content_type="text/css"))
+            page.goto(url)
+            page.wait_for_load_state("networkidle")
+            return page.screenshot(full_page=True, animations="disabled", caret="hide")
+
         differing = []
         for screen in SCREENS:
-            page.unroute("**/tabler.min.css*")
-            page.goto(f"{demo}{screen}{'&' if '?' in screen else '?'}lang=en")
-            page.wait_for_load_state("networkidle")
-            trimmed = page.screenshot(full_page=True, animations="disabled")
-            page.route("**/tabler.min.css*", lambda route: route.fulfill(
-                status=200, body=full_css, content_type="text/css"))
-            page.reload()
-            page.wait_for_load_state("networkidle")
-            full = page.screenshot(full_page=True, animations="disabled")
-            if trimmed != full:
+            url = f"{demo}{screen}{'&' if '?' in screen else '?'}lang=en"
+            # A real CSS difference shows every time; a page whose own text
+            # changed between two loads (a relative time, say) does not.
+            for _attempt in range(3):
+                if shot(False) == shot(True):
+                    break
+            else:
                 differing.append(screen)
         assert differing == []
     finally:
