@@ -52,7 +52,7 @@ import os
 import sqlite3
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from almali_library_curator.detection.models import Unit
@@ -89,6 +89,24 @@ class FilePresence(StrEnum):
 
 class VerificationError(RuntimeError):
     """A fixed diagnostic code, never an external exception body."""
+
+
+@dataclass
+class _Observed:
+    """What one attempt read from the disk and the store before mutating (#39).
+
+    ``_preflight`` fills it in place, so a refusal keeps what it did observe:
+    the failure handler records those files as evidence for a later attempt,
+    and evidence may only ever authorize one (#38/#39).
+    """
+
+    files: list[str] = field(default_factory=list)
+    snapshots: dict[str, os.stat_result] = field(default_factory=dict)
+    disks: set[str] = field(default_factory=set)
+
+    def disks_label(self) -> str | None:
+        """The History column: the distinct disks this attempt saw (#58)."""
+        return ", ".join(sorted(self.disks)) or None
 
 
 # Fixed diagnostics stored as ``removal.failed.<code>`` (S16 rule 3).
@@ -489,47 +507,11 @@ class DeletionExecutor:
                 if outcome is not None:
                     outcomes.append(outcome)
                 continue
+            observed = _Observed()
             if self.engine.settings.dry_run:
                 try:
-                    files = self._scope_files(request)
-                    if not files:
-                        raise VerificationError("empty_scope")
-                    if not self._media_root_gate_open(files):
-                        raise VerificationError("files_unknown")
-                    snapshots = {}
-                    for path in files:
-                        try:
-                            snapshots[path] = self.stat(path)
-                        except FileNotFoundError:
-                            pass
-                        except OSError:
-                            # The preview refuses exactly what the real run
-                            # refuses (#39), instead of promising it.
-                            raise VerificationError("files_unknown") from None
-                    if (not set(files)
-                            <= set(snapshots) | self._seen_files(request)):
-                        raise VerificationError("files_unknown")
-                    # #136: a target another curated row still uses is
-                    # refused here too, before the first read-only request.
-                    self._shared_preflight(request, files)
-                    if self._arr_responsible(request):
-                        # The preview proves ownership exactly like the real
-                        # run, with read-only requests, and never mutates.
-                        resource = self._arr_preflight(request, files)
-                        if resource is None:
-                            # Nothing will be sent (#38/#39): a durable
-                            # earlier attempt already saw every file and the
-                            # resource has since disappeared, so the disk
-                            # decides. The preview must report the outcome
-                            # the real run would record, never a promise to
-                            # delete something no run will delete.
-                            presence = [self._presence(path) for path in files]
-                            if FilePresence.UNKNOWN in presence:
-                                raise VerificationError("files_unknown") from None
-                            if FilePresence.PRESENT in presence:
-                                raise VerificationError("files_present") from None
-                    else:
-                        self._plex_preflight(request)
+                    self._preflight(request, observed, mutate=False)
+                    self._preview_route(request, observed.files)
                 except Exception as error:
                     # The preview reports the failure it would record, without
                     # mutating anything (S16 rule 2), never external error text.
@@ -540,10 +522,10 @@ class DeletionExecutor:
                         error=f"removal.failed.{code}",
                     ))
                     continue
-                size, _ = self._space(snapshots)
+                size, _ = self._space(observed.snapshots)
                 outcomes.append(DeletionOutcome(
                     request.id, DeletionStatus.WOULD_DELETE, request,
-                    size_bytes=size, files=tuple(files),
+                    size_bytes=size, files=tuple(observed.files),
                 ))
                 continue
             if kill_switch_enabled(self.conn):
@@ -552,45 +534,9 @@ class DeletionExecutor:
                 ))
                 continue
             logger.info("removal_deletion_started", extra={"request_id": request.id})
-            snapshots: dict[str, os.stat_result] = {}
-            disks: set[str] = set()
             claimed = False
             try:
-                files = self._scope_files(request)
-                if not files:
-                    raise VerificationError("empty_scope")
-                if not self._media_root_gate_open(files):
-                    # #39: the files are expected under a media root that
-                    # cannot be read, so nothing can be verified, nothing
-                    # is claimed and nothing is sent.
-                    raise VerificationError("files_unknown")
-                seen_now: set[str] = set()
-                for path in files:
-                    disk = self.hostfs.disk_for(path)
-                    if disk:
-                        disks.add(disk)
-                    try:
-                        snapshots[path] = self.stat(path)
-                    except FileNotFoundError:
-                        # "Already gone" is only proof for a file an earlier
-                        # attempt saw (#39), checked per file below.
-                        pass
-                    except OSError:
-                        # A failed pre-delete stat is never ignored.
-                        raise VerificationError("files_unknown") from None
-                    else:
-                        seen_now.add(path)
-                if not set(files) <= seen_now | self._seen_files(request):
-                    # The rule is strict per file: every file of the scope
-                    # must have been observed now or in an earlier attempt.
-                    # A never-seen file means the environment is not what
-                    # the app believes, so nothing is claimed and nothing
-                    # is sent (#39).
-                    raise VerificationError("files_unknown")
-                # #136: refuse before the claim and before any request to
-                # Radarr, Sonarr or Plex. Nothing is deleted, unmonitored or
-                # excluded while another curated row still uses the target.
-                self._shared_preflight(request, files)
+                self._preflight(request, observed, mutate=True)
                 if not self._claim(request):
                     if kill_switch_enabled(self.conn):
                         outcomes.append(DeletionOutcome(
@@ -599,27 +545,25 @@ class DeletionExecutor:
                     continue
                 claimed = True
                 arr = self._arr_responsible(request)
-                resource = self._arr_preflight(request, files) if arr else None
+                resource = (
+                    self._arr_preflight(request, observed.files) if arr else None
+                )
                 # Ownership and per-file guards use only earlier evidence.
                 # Commit new observations before any external mutation.
-                self._record_seen_files(request, snapshots)
+                self._record_seen_files(request, observed.snapshots)
                 if arr:
-                    self._arr_delete(request, files, resource)
+                    self._arr_delete(request, observed.files, resource)
                 else:
                     self._plex_delete(request)
-                presence = [self._presence(path) for path in files]
-                if FilePresence.UNKNOWN in presence:
-                    raise VerificationError("files_unknown")
-                if FilePresence.PRESENT in presence:
-                    raise VerificationError("files_present")
-                size, freed = self._space(snapshots)
+                self._verify_gone(observed.files)
+                size, freed = self._space(observed.snapshots)
                 outcomes.append(self._finish(
-                    request, size, freed, ", ".join(sorted(disks)) or None,
+                    request, size, freed, observed.disks_label(),
                 ))
             except Exception as error:
                 # Preserve observations even when preflight refused; these
                 # can only authorize a later attempt, never this one.
-                self._record_seen_files(request, snapshots)
+                self._record_seen_files(request, observed.snapshots)
                 # A preflight error still needs a durable failure, unless the
                 # owner cancelled before execution could be claimed.
                 if not claimed and not self._claim(request):
@@ -631,11 +575,77 @@ class DeletionExecutor:
                 # Exception bodies can contain service URLs or credentials.
                 # Persist only the error class, never arbitrary external text.
                 diagnostic = _diagnostic(error)
-                size, _ = self._space(snapshots)
+                size, _ = self._space(observed.snapshots)
                 outcomes.append(self._fail(
-                    request, diagnostic, size, ", ".join(sorted(disks)) or None,
+                    request, diagnostic, size, observed.disks_label(),
                 ))
         return DeletionReport(tuple(outcomes))
+
+    def _preflight(
+        self, request: RemovalRequest, observed: _Observed, *, mutate: bool,
+    ) -> None:
+        """The one preflight both modes run, so they cannot drift (#236).
+
+        The preview and the real run refuse exactly the same input, in this
+        order: the scope itself, the media-root gate, this attempt's per-file
+        stat, the durable "seen at least once" rule (#39), and the sharing
+        guard (#136). Everything here is read-only, which is why the preview
+        runs it unchanged; ``mutate`` only lets the real run attribute the
+        disks its History row records (#58), which the preview never stores.
+
+        ``observed`` is filled in place, so a refusal still keeps the files
+        this attempt did see: the failure handler records them as evidence a
+        later attempt may use, never this one.
+        """
+        observed.files = self._scope_files(request)
+        files = observed.files
+        if not files:
+            raise VerificationError("empty_scope")
+        if not self._media_root_gate_open(files):
+            # #39: the files are expected under a media root that cannot be
+            # read, so nothing can be verified, nothing is claimed and
+            # nothing is sent.
+            raise VerificationError("files_unknown")
+        for path in files:
+            if mutate:
+                disk = self.hostfs.disk_for(path)
+                if disk:
+                    observed.disks.add(disk)
+            try:
+                observed.snapshots[path] = self.stat(path)
+            except FileNotFoundError:
+                # "Already gone" is only proof for a file an earlier attempt
+                # saw (#39); the strict per-file rule below decides.
+                pass
+            except OSError:
+                # A failed pre-delete stat is never ignored.
+                raise VerificationError("files_unknown") from None
+        # The rule is strict per file: every file of the scope must have been
+        # observed now or by an earlier attempt. A never-seen file means the
+        # environment is not what the app believes, so nothing is claimed and
+        # nothing is sent (#39).
+        if not set(files) <= set(observed.snapshots) | self._seen_files(request):
+            raise VerificationError("files_unknown")
+        # #136: refuse before the claim and before any request to Radarr,
+        # Sonarr or Plex. Nothing is deleted, unmonitored or excluded while
+        # another curated row still uses the target.
+        self._shared_preflight(request, files)
+
+    def _preview_route(self, request: RemovalRequest, files: list[str]) -> None:
+        """The preview's read-only proof of the route that would delete.
+
+        The preview sends no DELETE at all, so where the real run removes
+        through Plex this proves the same facts with a GET; where an arr is
+        responsible it runs the arr ownership proof. When that proof says
+        nothing would be sent, the disk decides exactly as it would in the
+        real run (#38/#39): the preview must report the outcome the real run
+        would record, never a promise to delete something no run will delete.
+        """
+        if self._arr_responsible(request):
+            if self._arr_preflight(request, files) is None:
+                self._verify_gone(files)
+            return
+        self._plex_preflight(request)
 
     def _run_version(self, request: RemovalRequest) -> DeletionOutcome | None:
         """#133: remove one version of a movie through Plex, and only that file.
@@ -848,6 +858,20 @@ class DeletionExecutor:
         except OSError:
             return FilePresence.UNKNOWN
         return FilePresence.PRESENT
+
+    def _verify_gone(self, files: list[str]) -> None:
+        """Refuse unless every file of the scope is really gone (#39).
+
+        ``files_unknown`` when the disk cannot be read, ``files_present``
+        when a file survived. The preview runs the same check for the same
+        reason the real run does: the outcome has to be the one the disk
+        decides, never the one the removal promised.
+        """
+        presence = [self._presence(path) for path in files]
+        if FilePresence.UNKNOWN in presence:
+            raise VerificationError("files_unknown")
+        if FilePresence.PRESENT in presence:
+            raise VerificationError("files_present")
 
     def _media_root_gate_open(self, files: list[str]) -> bool:
         """Whether the media-root gate applies and passes (#39).
