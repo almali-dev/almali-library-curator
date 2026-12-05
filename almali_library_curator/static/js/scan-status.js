@@ -5,8 +5,9 @@
  * while it runs, reusing the sign-in poll's stop rules: one request every few
  * seconds, no request once the answer stops changing, and a bounded number of
  * polls. When the analysis finishes or fails, the page reloads once, so the
- * recorded outcome and the list it filled are on screen. Without scripts the
- * copy of the status box says to reload the page.
+ * recorded outcome and the list it filled are on screen, after any row
+ * action still running (#205). Without scripts the copy of the status box
+ * says to reload the page.
  */
 (function () {
   'use strict';
@@ -25,6 +26,12 @@
 
   function reload() {
     if (reloaded) {
+      return;
+    }
+    // #205: a background row action is running; reload once it is done, so
+    // its outcome and the focus are not thrown away mid-request.
+    if (document.documentElement.hasAttribute('data-row-action-busy')) {
+      window.setTimeout(reload, 500);
       return;
     }
     reloaded = true;

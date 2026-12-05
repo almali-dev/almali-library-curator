@@ -453,6 +453,8 @@
   "web.flash.not_candidate": "Ja no coincideix amb cap categoria. No s'ha canviat res.",
   "web.flash.not_curated": "La seva biblioteca no està gestionada, per això no es pot marcar. No s'ha canviat res.",
   "web.flash.action_failed": "No s'ha pogut completar l'acció. Revisa les connexions i torna-ho a provar.",
+  "web.flash.row_action_unknown": "L'aplicació no ha confirmat l'acció. S'ha tornat a carregar la pàgina per mostrar l'estat actual.",
+  "row_action.outcome": "{title}: {message}",
   "web.flash.scan_started": "Anàlisi iniciada.",
   "web.flash.scan_running": "Ja hi ha una anàlisi en curs.",
   "web.flash.settings_saved": "Configuració desada.",
