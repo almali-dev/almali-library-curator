@@ -11,7 +11,7 @@ This app moves through pre-release versions to a publishable **1.0.0**. Versioni
 
 ## Milestones
 
-Current version: **v0.65.0**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
+Current version: **v0.66.0**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
 
 | Version | ODD task | Status | Content |
 | --- | --- | --- | --- |
@@ -87,6 +87,7 @@ Current version: **v0.65.0**. Next: T17 (field test on the owner's Unraid server
 | `v0.63.0` | Issue #197 | Done | A row action moves the row without reloading the page |
 | `v0.64.0` | Issues #201-#208 (Palette, Sentinel) | Done | Row actions keep focus and outcome, confirmation headings, pager keys and CSP hardening, Leaving soon type badges |
 | `v0.65.0` | Issues #209-#218 (Bolt, Sentinel) | Done | Faster Library, Duplicates and History pages, bounded poster cache, per-request setup cached, Leaving soon paged, Tabler CSS 548 to 49 kB |
+| `v0.66.0` | Issues #231-#234 (2026-12-05 audit) | Done | `ALC_*` values never written back to `settings.json`; a damaged settings file is reported, never overwritten, type-checked and backed up; whole-movie removals guard and prove every version; the kill switch's fail-closed value is pinned by a test. |
 | `v1.0.0` | T15 | Planned | Release verification — **first publishable release** |
 
 **T11b** (split from T11) shipped as v0.20.0. **T14a** (repository ready to publish: README, changelog, licence, security policy, contributing guide and templates; pulled forward from T14) shipped inside v0.16.0 and takes no number of its own.

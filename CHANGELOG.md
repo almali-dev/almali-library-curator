@@ -9,6 +9,11 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-05
+
+Upgrade notes: no migration. `settings.json.bak` now appears next to
+`settings.json` after the first save (owner-only, the last good copy).
+
 ### Fixed
 
 - Saving **Settings** no longer writes values set by `ALC_*` environment
