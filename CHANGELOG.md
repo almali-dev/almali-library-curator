@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-05
+
 ### Fixed
 
 - The confirmation pages for removing one version and for forgetting a

@@ -11,7 +11,7 @@ This app moves through pre-release versions to a publishable **1.0.0**. Versioni
 
 ## Milestones
 
-Current version: **v0.63.0**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
+Current version: **v0.64.0**. Next: T17 (field test on the owner's Unraid server) and T18 (the Almali Smart Cache interface redesign), each taking the next free minor number; **v1.0.0** (T15) comes only after T17 and T18.
 
 | Version | ODD task | Status | Content |
 | --- | --- | --- | --- |
@@ -85,6 +85,7 @@ Current version: **v0.63.0**. Next: T17 (field test on the owner's Unraid server
 | `v0.61.0` | Issue #193 | Done | A larger card title with its year, no visible Ratings label, the reason at the bottom of the card |
 | `v0.62.0` | Issue #195 | Done | A kept row moves to Protected and a marked row to Leaving soon at once |
 | `v0.63.0` | Issue #197 | Done | A row action moves the row without reloading the page |
+| `v0.64.0` | Issues #201-#208 (Palette, Sentinel) | Done | Row actions keep focus and outcome, confirmation headings, pager keys and CSP hardening, Leaving soon type badges |
 | `v1.0.0` | T15 | Planned | Release verification — **first publishable release** |
 
 **T11b** (split from T11) shipped as v0.20.0. **T14a** (repository ready to publish: README, changelog, licence, security policy, contributing guide and templates; pulled forward from T14) shipped inside v0.16.0 and takes no number of its own.
