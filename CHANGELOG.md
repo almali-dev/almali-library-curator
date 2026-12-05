@@ -15,29 +15,6 @@ While pre-1.0, every completed task bumps the minor version (see the
   service key show the item title or the service name in the page heading
   and the browser tab title, instead of a raw `{title}` / `{service}`
   placeholder (#204).
-
-### Security
-
-- The Library pager links carry only the known Library query keys (tab,
-  category, sort, type, library, reverse, per page, language). Before, a
-  crafted link could pass Flask's own `_scheme`, `_external`, `_anchor`,
-  `_method` or `endpoint` keys into the links, turning them into
-  `javascript:` links held back only by the CSP, or into a 500 page (#207).
-
-### Security
-
-- The Content-Security-Policy adds `form-action 'self'`, `base-uri 'none'`
-  and `object-src 'none'`, which do not fall back to `default-src`: an
-  injected form could not post to another site and an injected `<base>`
-  could not redirect the app's forms and assets (#208).
-
-### Changed
-
-- Leaving soon cards show the same type badge as the Candidates and
-  Protected cards, and a series or seasons card says what it deletes
-  ("Whole series · 3 seasons · 6 episodes", or the episodes of its seasons).
-  A movie or one version shows the movie badge and no scope line (#206).
-
 - Background row actions keep the keyboard place (#201): the focus moves to
   the nearest row of the same list that has a button (or its title), a
   cancelled row is no longer taken for the next row, so the Leaving soon
@@ -55,6 +32,25 @@ While pre-1.0, every completed task bumps the minor version (see the
   the summary cards are refreshed from the server's own page.
 - A row the page scrolls to keeps clear of the sticky message bar, and a
   finished scan waits for a running row action before it reloads (#205).
+
+### Security
+
+- The Library pager links carry only the known Library query keys (tab,
+  category, sort, type, library, reverse, per page, language). Before, a
+  crafted link could pass Flask's own `_scheme`, `_external`, `_anchor`,
+  `_method` or `endpoint` keys into the links, turning them into
+  `javascript:` links held back only by the CSP, or into a 500 page (#207).
+- The Content-Security-Policy adds `form-action 'self'`, `base-uri 'none'`
+  and `object-src 'none'`, which do not fall back to `default-src`: an
+  injected form could not post to another site and an injected `<base>`
+  could not redirect the app's forms and assets (#208).
+
+### Changed
+
+- Leaving soon cards show the same type badge as the Candidates and
+  Protected cards, and a series or seasons card says what it deletes
+  ("Whole series · 3 seasons · 6 episodes", or the episodes of its seasons).
+  A movie or one version shows the movie badge and no scope line (#206).
 
 ## [0.63.0] - 2026-12-05
 

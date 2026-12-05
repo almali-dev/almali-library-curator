@@ -33,6 +33,10 @@ def seed(conn):
     return heat
 
 
+def text_of_html(html):
+    return unescape(" ".join(re.sub(r"<[^>]+>", " ", html).split()))
+
+
 def text_of(response):
     return unescape(" ".join(re.sub(r"<[^>]+>", " ", response.get_data(as_text=True)).split()))
 
@@ -151,4 +155,6 @@ def test_the_confirmation_heading_and_tab_title_name_the_item(app, conn, client)
         tab = unescape(re.search(r"<title>(.*?)</title>", html, re.S).group(1))
         assert heading == expected
         assert tab.startswith(expected + " · ")
-        assert "{title}" not in unescape(html)
+        # The page's visible text never shows the raw placeholder (the row
+        # action script's outcome format in a data attribute is not text).
+        assert "{title}" not in text_of_html(html)
