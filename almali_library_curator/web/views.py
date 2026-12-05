@@ -53,6 +53,12 @@ EVENT_COLUMNS = tuple(
 # ``reason_parts`` renders the stored reason per screen and ``media_item_id``
 # names the other library of a sharing refusal (#136); neither is a column.
 _EVENT_SELECT = ', '.join(EVENT_COLUMNS) + ', reason_parts, media_item_id'
+# #215: the History page reads each event's item in the same statement.
+_HISTORY_SELECT = ', '.join(
+    [f'e.{column}' for column in (*EVENT_COLUMNS, 'reason_parts', 'media_item_id')]
+    + ['mi.id AS item_id']
+    + [f'mi.{column} AS item_{column}'
+       for column in ('title', 'year', 'imdb_id', 'thumb', 'imdb_rating', 'tmdb_rating')])
 
 
 def _stored_parts(raw):
@@ -752,7 +758,8 @@ def _history_filters(outcome: str | None, month: str | None):
 
 def _event_row(row, locale):
     """One History row with its reason in the reader's language (S1c/S1d)."""
-    values = dict(row)
+    # #215: the joined item columns feed the card, not the event itself.
+    values = {key: value for key, value in dict(row).items() if not key.startswith('item_')}
     values.pop('media_item_id', None)
     values['reason'] = render_stored_reason(
         locale, values.pop('reason_parts', None), values['reason'])
@@ -778,9 +785,10 @@ def _event_view(conn, row, locale):
     # #141: the poster of the event's item, read like the other cards read
     # it, from the item the sync stored. Only the History card carries it.
     values['media_item_id'] = row['media_item_id']
-    item = None if row['media_item_id'] is None else conn.execute(
-        'SELECT title, year, imdb_id, thumb, imdb_rating, tmdb_rating FROM media_items WHERE id = ?',
-        (row['media_item_id'],)).fetchone()
+    # #215: the History query joins the item, so a card asks nothing more.
+    item = None if row['item_id'] is None else {
+        key: row['item_' + key]
+        for key in ('title', 'year', 'imdb_id', 'thumb', 'imdb_rating', 'tmdb_rating')}
     values['thumb'] = item['thumb'] if item is not None else None
     # #153: the IMDb address of the item, or of the title the event stored
     # when the item itself is gone (its year is then unknown).
@@ -810,9 +818,12 @@ def history_view(conn, *, outcome: str | None = None, month: str | None = None,
     # A page past the end answers the last one, and the offset stays
     # inside the range SQLite can hold.
     page = min(page, pages)
+    # #215: one statement reads the page's events with their items.
     events = tuple(_event_view(conn, row, locale) for row in conn.execute(
-        f'SELECT {_EVENT_SELECT} FROM removal_events' + where
-        + ' ORDER BY julianday(occurred_at) DESC, id DESC LIMIT ? OFFSET ?',
+        f'SELECT {_HISTORY_SELECT} FROM (SELECT {_EVENT_SELECT} FROM removal_events' + where
+        + ' ORDER BY julianday(occurred_at) DESC, id DESC LIMIT ? OFFSET ?) AS e'
+        ' LEFT JOIN media_items mi ON mi.id = e.media_item_id'
+        ' ORDER BY julianday(e.occurred_at) DESC, e.id DESC',
         [*params, HISTORY_PAGE_SIZE, (page - 1) * HISTORY_PAGE_SIZE]))
     monthly = {row[0]: row[1] for row in conn.execute(
         "SELECT substr(occurred_at,1,7) AS month, COALESCE(SUM(freed_bytes),0) FROM removal_events"
@@ -1532,8 +1543,19 @@ def duplicates_view(conn, settings, *, limit: int = DUPLICATES_GROUP_LIMIT) -> D
     scope, params = _duplicates_scope(conn, settings)
     # (a) The same title in more than one curated library, matched by the
     # external id. A season is a child of a series, never its own copy.
+    # #214: SQL keeps only the identities held by more than one library, so
+    # the titles that are not duplicated are never read into Python.
     shared = _duplicate_items(
-        conn, f"{scope} AND mi.item_type IN ('movie', 'series') ORDER BY mi.id", params)
+        conn,
+        f"{scope} AND mi.item_type IN ('movie', 'series')"
+        f" AND (mi.item_type, {_EXTERNAL_KEY}) IN ("
+        f"SELECT mi.item_type, {_EXTERNAL_KEY}"
+        " FROM media_items mi LEFT JOIN libraries l ON l.id = mi.library_id"
+        f" WHERE {scope} AND mi.item_type IN ('movie', 'series')"
+        f" AND {_EXTERNAL_KEY} IS NOT NULL"
+        " GROUP BY 1, 2 HAVING COUNT(DISTINCT mi.library_id) > 1)"
+        " ORDER BY mi.id",
+        (*params, *params))
     by_identity: dict[tuple[str, str], list] = {}
     for row in shared:
         if row["match_key"]:
@@ -1541,15 +1563,19 @@ def duplicates_view(conn, settings, *, limit: int = DUPLICATES_GROUP_LIMIT) -> D
     shared_groups = [rows for rows in by_identity.values()
                      if len({row["library_id"] for row in rows}) > 1]
     # (b) One item holding more than one version.
-    multi_version = _duplicate_items(
-        conn,
-        f"{scope} AND (SELECT COUNT(*) FROM media_versions v"
-        " WHERE v.media_item_id = mi.id) > 1"
-        " ORDER BY (SELECT COALESCE(SUM(v.size_bytes), 0) FROM media_versions v"
-        "           WHERE v.media_item_id = mi.id) DESC, mi.title, mi.id"
+    # #214: one grouped pass over the versions answers the count and the size
+    # of every item, instead of two correlated subqueries per item.
+    multi_version = conn.execute(
+        f"SELECT {_DUPLICATE_ITEM_COLUMNS}"
+        " FROM (SELECT media_item_id, COALESCE(SUM(size_bytes), 0) AS versions_bytes"
+        "       FROM media_versions GROUP BY media_item_id HAVING COUNT(*) > 1) v"
+        " JOIN media_items mi ON mi.id = v.media_item_id"
+        " LEFT JOIN libraries l ON l.id = mi.library_id"
+        f" WHERE {scope}"
+        " ORDER BY v.versions_bytes DESC, mi.title, mi.id"
         f" LIMIT {int(limit) + 1}",
         params,
-    )
+    ).fetchall()
     truncated = len(multi_version) > limit
     multi_version = multi_version[:limit]
 
