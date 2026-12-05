@@ -259,7 +259,7 @@ def test_the_pager_keeps_the_reversed_order(app, conn, client):
 def test_a_row_action_returns_to_the_reversed_view(app, conn, client):
     publish(conn)
     html = page(client, tab='candidates', sort='score', reverse=1).get_data(as_text=True)
-    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)">(.*?)</form>', html, re.S)
+    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)"[^>]*>(.*?)</form>', html, re.S)
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
                              form.group(2)))
     assert fields['reverse'] == '1'
@@ -277,7 +277,7 @@ def test_a_row_action_returns_to_the_reversed_view(app, conn, client):
 def test_a_posted_unknown_reverse_is_dropped_from_the_redirect(app, conn, client):
     publish(conn)
     html = page(client, tab='candidates').get_data(as_text=True)
-    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)">(.*?)</form>', html, re.S)
+    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)"[^>]*>(.*?)</form>', html, re.S)
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
                              form.group(2)))
     fields['reverse'] = 'yes'

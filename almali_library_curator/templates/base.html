@@ -21,6 +21,8 @@
     <script src="{{ asset_url('js/outcome-notice.js') }}" defer></script>
     {# S6 (#147): a slow save says it is working while its request runs. #}
     <script src="{{ asset_url('js/busy-forms.js') }}" defer></script>
+    {# #197: a Library row action moves its row without reloading the page. #}
+    <script src="{{ asset_url('js/row-actions.js') }}" defer></script>
     {# S2 (#72): the document title is the screen's own title plus the app name,
        so every screen is distinguishable in a tab, a bookmark or a screen reader.
        Screens that need something other than their <h1> override this block. #}
@@ -108,6 +110,10 @@
             </div>
           {% endif %}
         {% endwith %}
+        {# #197: the outcome of a background row action, filled in by
+           row-actions.js with the same markup as a server flash. #}
+        <template data-flash-template="success"><div class="flash-message" role="status">{{ icon('check') }}<span></span><button class="flash-dismiss" type="button" data-dismiss-flash aria-label="{{ t('flash.dismiss') }}">&times;</button></div></template>
+        <template data-flash-template="error"><div class="flash-message" role="alert">{{ icon('warning') }}<span></span><button class="flash-dismiss" type="button" data-dismiss-flash aria-label="{{ t('flash.dismiss') }}">&times;</button></div></template>
         {% block content %}{% endblock %}
       </main>
       <footer class="page-footer">

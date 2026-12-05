@@ -9,6 +9,15 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- A row action moves the row without reloading the page (#197). Keep
+  forever, Mark for removal, Undo keep forever and Keep it are sent in the
+  background: the row leaves the list, the tab counts follow, the outcome
+  shows in the flash region and the focus moves to the next row. A refused
+  action keeps the row and shows why. Without scripts, or on an unexpected
+  answer, the form posts and redirects as before.
+
 ## [0.62.0] - 2026-11-29
 
 ### Changed

@@ -330,7 +330,7 @@ def test_the_pager_keeps_the_chosen_sort(app, conn, client):
 def test_a_row_action_returns_to_the_same_sorted_view(app, conn, client):
     publish(conn)
     html = page(client, tab='candidates', sort='rating').get_data(as_text=True)
-    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)">(.*?)</form>', html, re.S)
+    form = re.search(r'<form method="post" action="([^"]*/mark[^"]*)"[^>]*>(.*?)</form>', html, re.S)
     assert form, html[:400]
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
                              form.group(2)))
@@ -385,7 +385,7 @@ def test_the_sort_bar_is_a_named_navigation_of_44px_buttons(app, conn, client):
 def test_a_leaving_soon_row_action_returns_to_the_same_sorted_view(app, conn, client):
     publish_leaving(conn)
     html = page(client, tab='leaving_soon', sort='size').get_data(as_text=True)
-    form = re.search(r'<form method="post" action="([^"]*/keep[^"]*)">(.*?)</form>', html, re.S)
+    form = re.search(r'<form method="post" action="([^"]*/keep[^"]*)"[^>]*>(.*?)</form>', html, re.S)
     assert form, html[:400]
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',
                              form.group(2)))

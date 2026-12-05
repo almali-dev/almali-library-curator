@@ -120,7 +120,7 @@ def first_run_server(tmp_path_factory):
         yield from _serve_demo(tmp_path_factory, monkeypatch, plex=False)
 
 
-def _serve_demo(tmp_path_factory, monkeypatch, *, plex):
+def _serve_demo(tmp_path_factory, monkeypatch, *, plex, seed=None):
     """Serve the app with demo data; ``plex`` writes a working connection.
 
     S3: a first-run install shows the checklist on the home page and a
@@ -141,7 +141,8 @@ def _serve_demo(tmp_path_factory, monkeypatch, *, plex):
     app = create_app(settings)
     conn = connect(settings.database_path)
     try:
-        seed_demo(app, conn)
+        # #197: a test may seed its own rows (with stored items) instead.
+        (seed or seed_demo)(app, conn)
         # The deletions are stopped: the screen that asks before resuming
         # them is one click away (#20).
         conn.execute("INSERT INTO app_meta (key, value) VALUES ('kill_switch', 'on')"

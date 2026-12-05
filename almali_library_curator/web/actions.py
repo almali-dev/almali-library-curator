@@ -271,6 +271,13 @@ def _result(key, endpoint='web.library', *, category=None, flash_params=None, **
     message = key
     if flash_params:
         message = translate(key, g.get('locale', get_settings().locale)).format(**flash_params)
+    # #197: a Library row action sent in the background by row-actions.js
+    # answers with its outcome instead of a redirect: the page moves the row
+    # itself, so nothing is flashed for a later page.
+    if endpoint == 'web.library' and request.headers.get('X-Requested-With') == 'fetch':
+        locale = g.get('locale', get_settings().locale)
+        return jsonify(ok=category != 'error',
+                       message=message if flash_params else translate(key, locale))
     if category is None:
         flash(message)
     else:

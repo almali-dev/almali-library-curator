@@ -23,7 +23,7 @@ GB = 1_000_000_000
 ROW_PATTERN = re.compile(
     r'<article class="[^"]*candidate-row[^"]*"(?P<attrs>[^>]*)>(?P<body>.*?)</article>', re.S)
 ID_PATTERN = re.compile(r'\bid="([^"]+)"')
-FORM_PATTERN = re.compile(r'<form method="post" action="([^"]+)">(.*?)</form>', re.S)
+FORM_PATTERN = re.compile(r'<form method="post" action="([^"]+)"[^>]*>(.*?)</form>', re.S)
 INPUT_PATTERN = re.compile(r'<input type="hidden" name="([^"]+)" value="([^"]*)"')
 
 
