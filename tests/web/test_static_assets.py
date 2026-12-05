@@ -104,7 +104,7 @@ def test_static_responses_keep_the_security_headers(client, app):
             f"/static/css/hud.css?v={version(app, 'css/hud.css')}", headers=headers
         )
         assert response.headers["Content-Security-Policy"] == (
-            "default-src 'self'; frame-ancestors 'none'"
+            "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"
         )
         assert response.headers["X-Content-Type-Options"] == "nosniff"
         assert response.headers["Content-Type"].startswith("text/css")

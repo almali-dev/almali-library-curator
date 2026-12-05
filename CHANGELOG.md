@@ -9,6 +9,13 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Security
+
+- The Content-Security-Policy adds `form-action 'self'`, `base-uri 'none'`
+  and `object-src 'none'`, which do not fall back to `default-src`: an
+  injected form could not post to another site and an injected `<base>`
+  could not redirect the app's forms and assets (#208).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed

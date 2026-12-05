@@ -29,7 +29,7 @@ from almali_library_curator.db import connect
 from almali_library_curator.web import posters as posters_module
 
 TOKEN = "plex-poster-token-5f21c0ffee"
-CSP = "default-src 'self'; frame-ancestors 'none'"
+CSP = "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"
 IMAGE_CACHE = "private, max-age=86400"
 POSTERS_LOG = "almali_library_curator.web.posters"
 

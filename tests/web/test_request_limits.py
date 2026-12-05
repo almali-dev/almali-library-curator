@@ -138,4 +138,4 @@ def test_the_oversized_answer_is_the_app_error_page_in_the_reader_language(setti
     body = page_text(response)
     assert CA['error.too_large.title'] in body
     assert CA['error.too_large.message'] in body
-    assert response.headers['Content-Security-Policy'] == "default-src 'self'; frame-ancestors 'none'"
+    assert response.headers['Content-Security-Policy'] == "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"
