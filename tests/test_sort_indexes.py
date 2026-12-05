@@ -23,7 +23,8 @@ def page_plan(conn, sort, reverse=False):
         scan_rows.page_rows(conn, 'candidate', sort=sort, reverse=reverse, limit=50)
     finally:
         conn.set_trace_callback(None)
-    [statement] = [s for s in statements if 'ORDER BY' in s]
+    # The page query itself (the marked-row lookup of #211 sorts its own seasons).
+    [statement] = [s for s in statements if 'ORDER BY' in s and 'LIMIT' in s]
     return ' | '.join(row[3] for row in conn.execute('EXPLAIN QUERY PLAN ' + statement))
 
 
