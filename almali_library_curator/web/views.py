@@ -10,7 +10,9 @@ from urllib.parse import urlsplit
 from flask import g, has_request_context
 
 from almali_library_curator import __version__, library_scope, secret_store
-from almali_library_curator.config import PLEX_TOKEN_STORED, PLEX_TOKEN_UNREADABLE, SERVICE_KEY_FIELDS
+from almali_library_curator.config import (
+    ENV_VARIABLES, PLEX_TOKEN_STORED, PLEX_TOKEN_UNREADABLE, SERVICE_KEY_FIELDS,
+)
 from almali_library_curator.detection import text
 from almali_library_curator.detection.models import Unit
 from almali_library_curator.protection.engine import keep_forever_detail
@@ -1359,6 +1361,9 @@ def _settings_users(conn, settings):
 def settings_view(conn, settings, *, errors=None) -> SettingsView:
     values = {name: getattr(settings, name) for name in EDITABLE_SETTINGS}
     values['thresholds'] = asdict(settings.thresholds)
+    # #231: each setting an ALC_* variable manages, with the variable's name.
+    values['env_managed'] = {name: ENV_VARIABLES[name] for name in settings.env_managed_fields
+                             if name in EDITABLE_SETTINGS}
     curated = library_scope.curated_library_keys(settings)
     libraries = tuple(
         {**dict(row), 'curated': library_scope.library_is_curated(row['plex_key'], curated)}

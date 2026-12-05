@@ -9,6 +9,15 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving **Settings** no longer writes values set by `ALC_*` environment
+  variables into `settings.json`, as README promises: only the options the
+  page edits and no variable manages are stored. An option a variable manages
+  is shown disabled with the variable's name, and a posted value for it
+  changes nothing. With `ALC_DRY_RUN` set, the go-live confirmation no longer
+  says "Dry run is off" while the variable keeps dry run on (#231).
+
 ## [0.65.0] - 2026-12-05
 
 Upgrade notes: Migrations 024 and 025 add indexes only; no row changes.

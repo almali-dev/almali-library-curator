@@ -11,12 +11,24 @@
    description, so a screen reader reads it after the label. #}
 {% macro help(name) -%}
   <p class="helper-line text-muted" id="{{ name }}-help">{{ t('settings.help.' ~ name) }}</p>
+  {{ managed_note(name) }}
+{%- endmacro %}
+
+{# #231: a setting an ALC_* variable manages is shown, disabled, with the
+   variable's name; the form never sends it and the file never stores it. #}
+{% macro managed_note(name) -%}
+  {%- set variables = model.values.get('env_managed', {}) -%}
+  {% if name in variables %}<p class="note-readonly" role="note" id="{{ name }}-managed">{{ icon('power') }} {{ t('settings.env_managed', name=variables[name]) }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro managed(name) -%}
+  {{- ' disabled' if name in model.values.get('env_managed', {}) else '' -}}
 {%- endmacro %}
 
 {% macro described(name) -%}
 {%- set help_id = name ~ '-help' -%}
 {%- set error_id = name ~ '-error' -%}
-{{ help_id }}{% if model.errors.get(name) %} {{ error_id }}{% endif %}
+{{ help_id }}{% if model.errors.get(name) %} {{ error_id }}{% endif %}{{ (' ' ~ name ~ '-managed') if name in model.values.get('env_managed', {}) else '' }}
 {%- endmacro %}
 
 {% macro value(name, current) -%}
@@ -25,7 +37,7 @@
 
 {% macro number(name, label_key, current, min, max, step=1) -%}
   <label class="form-field">{{ t(label_key) }}
-    <input type="number" name="{{ name }}" id="field-{{ name }}" value="{{ value(name, current) }}" min="{{ min }}" {% if max %}max="{{ max }}"{% endif %} step="{{ step }}"
+    <input type="number" name="{{ name }}" id="field-{{ name }}" value="{{ value(name, current) }}" min="{{ min }}" {% if max %}max="{{ max }}"{% endif %} step="{{ step }}"{{ managed(name) }}
            aria-describedby="{{ described(name) }}"
            {% if model.errors.get(name) %}aria-invalid="true"{% endif %} />
   </label>
@@ -36,7 +48,7 @@
 {% macro toggle(name, label_key, current) -%}
   {% set chosen = value(name, 'true' if current else 'false') %}
   <label class="form-field">{{ t(label_key) }}
-    <select name="{{ name }}" id="field-{{ name }}" aria-describedby="{{ described(name) }}"
+    <select name="{{ name }}" id="field-{{ name }}"{{ managed(name) }} aria-describedby="{{ described(name) }}"
             {% if model.errors.get(name) %}aria-invalid="true"{% endif %}>
       <option value="true" {% if chosen in ('true', 'True', 'on', '1') %}selected{% endif %}>{{ t('settings.yes') }}</option>
       <option value="false" {% if chosen not in ('true', 'True', 'on', '1') %}selected{% endif %}>{{ t('settings.no') }}</option>
@@ -113,7 +125,7 @@
       {# S1e (#47): the language of the interface and of the reasons. #}
       {% set chosen = value('locale', values.locale) %}
       <label class="form-field">{{ t('locale.label') }}
-        <select name="locale" id="field-locale" aria-describedby="{{ described('locale') }}"
+        <select name="locale" id="field-locale"{{ managed('locale') }} aria-describedby="{{ described('locale') }}"
                 {% if model.errors.get('locale') %}aria-invalid="true"{% endif %}>
           {% for code in locales %}
             <option value="{{ code }}" {% if chosen == code %}selected{% endif %}>{{ t('locale.' ~ code) }}</option>
@@ -128,7 +140,7 @@
       <legend class="section-title">{{ t('settings.removal') }}</legend>
       {{ number('grace_days', 'settings.grace_days', values.grace_days, 3, 60) }}
       <label class="form-field">{{ t('settings.collection_name') }}
-        <input type="text" name="collection_name" id="field-collection_name" value="{{ value('collection_name', values.collection_name) }}" required
+        <input type="text" name="collection_name" id="field-collection_name" value="{{ value('collection_name', values.collection_name) }}" required{{ managed('collection_name') }}
                aria-describedby="{{ described('collection_name') }}"
                {% if model.errors.get('collection_name') %}aria-invalid="true"{% endif %} />
       </label>
@@ -139,7 +151,7 @@
       {{ toggle('sonarr_deletes', 'settings.sonarr_deletes', values.sonarr_deletes) }}
       <p class="helper-line text-muted">{{ t('settings.arr_deletes_help') }}</p>
       <label class="form-field">{{ t('settings.scan_time') }}
-        <input type="time" name="scan_time" id="field-scan_time" value="{{ value('scan_time', values.scan_time) }}"
+        <input type="time" name="scan_time" id="field-scan_time" value="{{ value('scan_time', values.scan_time) }}"{{ managed('scan_time') }}
                aria-describedby="{{ described('scan_time') }}"
                {% if model.errors.get('scan_time') %}aria-invalid="true"{% endif %} />
       </label>
@@ -159,7 +171,7 @@
       {{ toggle('rating_protection_enabled', 'settings.rating_protection', values.rating_protection_enabled) }}
       {{ number('minimum_rating', 'settings.minimum_rating', values.minimum_rating, 0, 10, 0.1) }}
       <label class="form-field">{{ t('settings.rating_source') }}
-        <select name="rating_source" id="field-rating_source" aria-describedby="{{ described('rating_source') }}"
+        <select name="rating_source" id="field-rating_source"{{ managed('rating_source') }} aria-describedby="{{ described('rating_source') }}"
                 {% if model.errors.get('rating_source') %}aria-invalid="true"{% endif %}>
           {% set chosen_source = value('rating_source', values.rating_source) %}
           {% for source in ('critic', 'audience', 'highest') %}
@@ -180,12 +192,12 @@
           <fieldset class="library-group">
             <legend class="library-title">{{ library.title }}</legend>
             <label class="check-field"><input type="checkbox" name="curated_libraries" value="{{ library.plex_key }}"
-              {% if library.curated %}checked{% endif %}
+              {% if library.curated %}checked{% endif %}{{ managed('curated_libraries') }}
               aria-label="{{ t('settings.library_curated') }} · {{ library.title }}"
               aria-describedby="curated_libraries-help" />{{ t('settings.library_curated') }}</label>
             <label class="check-field"><input type="checkbox" name="protected_libraries" value="{{ library.plex_key }}"
               {% if library.plex_key in values.protected_libraries or (library.title or '')|lower in named %}checked{% endif %}
-              {% if not library.curated %}disabled{% endif %}
+              {% if not library.curated %}disabled{% else %}{{ managed('protected_libraries') }}{% endif %}
               aria-label="{{ t('settings.library_protected') }} · {{ library.title }}"
               aria-describedby="protected_libraries-help{% if not library.curated %} library-{{ library.plex_key }}-protected-requires{% endif %}" />{{ t('settings.library_protected') }}</label>
             {% if not library.curated %}<p class="helper-line text-muted" id="library-{{ library.plex_key }}-protected-requires">{{ t('settings.library_protected_requires_curated') }}</p>{% endif %}
@@ -195,7 +207,9 @@
         <p class="text-muted">{{ t('settings.no_libraries') }}</p>
       {% endfor %}
       <p class="helper-line text-muted" id="curated_libraries-help">{{ t('settings.help.curated_libraries') }}</p>
+      {{ managed_note('curated_libraries') }}
       <p class="helper-line text-muted" id="protected_libraries-help">{{ t('settings.help.protected_libraries') }}</p>
+      {{ managed_note('protected_libraries') }}
       {{ error('protected_libraries') }}
     </fieldset>
 
@@ -205,12 +219,13 @@
       {% set excluded = values.excluded_users|map('lower')|list %}
       {% for user in model.users %}
         <label class="check-field"><input type="checkbox" name="excluded_users" value="{{ user.title }}"
-          {% if (user.title or '')|lower in excluded %}checked{% endif %}
+          {% if (user.title or '')|lower in excluded %}checked{% endif %}{{ managed('excluded_users') }}
           aria-describedby="excluded_users-help" />{{ user.title }}</label>
       {% else %}
         <p class="text-muted">{{ t('settings.no_users') }}</p>
       {% endfor %}
       <p class="helper-line text-muted" id="excluded_users-help">{{ t('settings.help.excluded_users') }}</p>
+      {{ managed_note('excluded_users') }}
     </fieldset>
 
     {# #64: turning dry run off is the step that lets the app delete media, so

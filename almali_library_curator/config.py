@@ -43,7 +43,7 @@ SECRET_FIELDS = frozenset(
 # from or written to the settings file.
 RUNTIME_FIELDS = frozenset(
     {"plex_token_status", "plex_env_managed", "stored_secrets", "unreadable_secrets",
-     "env_managed_services"}
+     "env_managed_services", "env_managed_fields"}
 )
 
 # S20: the optional services whose keys are entered in the app, with their
@@ -140,6 +140,8 @@ class Settings:
     stored_secrets: tuple[str, ...] = ()
     unreadable_secrets: tuple[str, ...] = ()
     env_managed_services: tuple[str, ...] = ()
+    # #231: the settings an ALC_* variable sets for this run.
+    env_managed_fields: tuple[str, ...] = ()
     media_root: str = "/media"
     unraid_root: str = ""
     thresholds: Thresholds = field(default_factory=Thresholds)
@@ -167,7 +169,8 @@ class Settings:
         object.__setattr__(self, "protected_libraries", tuple(self.protected_libraries))
         object.__setattr__(self, "curated_libraries", tuple(self.curated_libraries))
         object.__setattr__(self, "excluded_users", tuple(self.excluded_users))
-        for name in ("stored_secrets", "unreadable_secrets", "env_managed_services"):
+        for name in ("stored_secrets", "unreadable_secrets", "env_managed_services",
+                     "env_managed_fields"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
         object.__setattr__(self, "plex_path_map", _parse_path_map(self.plex_path_map))
 
@@ -204,6 +207,11 @@ _ENV_OVERRIDES: dict[str, tuple[str, type]] = {
     "TMDB_API_TOKEN": ("tmdb_api_token", str),
     "MEDIA_ROOT": ("media_root", str),
     "UNRAID_ROOT": ("unraid_root", str),
+}
+
+# #231: the variable that manages each setting, as the Settings page names it.
+ENV_VARIABLES: dict[str, str] = {
+    field_name: f"ALC_{suffix}" for suffix, (field_name, _) in _ENV_OVERRIDES.items()
 }
 
 
@@ -404,6 +412,7 @@ def load_settings(
     resolved.pop("thresholds", None)
 
     resolved["plex_env_managed"] = any(name in overrides for name in PLEX_ENVIRONMENT_FIELDS)
+    resolved["env_managed_fields"] = tuple(sorted(overrides))
     resolved["env_managed_services"] = tuple(
         service for service, names in SERVICE_ENVIRONMENT_FIELDS.items()
         if any(name in overrides for name in names)

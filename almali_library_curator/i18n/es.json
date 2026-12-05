@@ -485,6 +485,7 @@
   "connections.plex.token_stored": "Hay un token guardado ({mask}). Deja el campo vacío para conservarlo solo si el esquema, el servidor y el puerto de la dirección no cambian.",
   "connections.plex.save": "Probar y guardar",
   "connections.plex.forget": "Olvidar el token de Plex",
+  "settings.env_managed": "La fija la variable de entorno {name}, así que no se puede cambiar aquí.",
   "connections.plex.env_managed": "Plex lo gestionan las variables de entorno ALC_PLEX_BASE_URL y ALC_PLEX_TOKEN, así que no se puede cambiar aquí.",
   "connections.plex.token_unreadable": "No se ha podido leer el token de Plex guardado. Vuelve a introducir el token.",
   "connections.plex.signin.action": "Inicia sesión con Plex",
