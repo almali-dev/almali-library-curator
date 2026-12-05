@@ -504,6 +504,24 @@ def version_facts(conn, request) -> tuple[str | None, int]:
     return label or None, row['size_bytes'] or 0
 
 
+def _leaving_scope(item, request, episodes) -> dict:
+    """#206: the type badge and the scope counts of a Leaving soon card.
+
+    A version removes one file of a movie, so it is a movie card with no
+    scope line, exactly as the type filter already counts it. A series or a
+    seasons request counts the present episodes its scope deletes.
+    """
+    if request.unit in (Unit.MOVIE, Unit.VERSION):
+        return {'kind': 'movie'}
+    if request.unit not in (Unit.SERIES, Unit.SEASONS):
+        return {}
+    per_season = episodes.get(item['plex_rating_key'], {}) if item else {}
+    wanted = [number for number in per_season
+              if request.unit != Unit.SEASONS or number in request.seasons]
+    return {'kind': request.unit.value, 'season_count': len(wanted),
+            'episode_count': sum(per_season[number][0] for number in wanted)}
+
+
 def _leaving_item(conn, request, clock, locale, *, item, episodes):
     title = (item['title'] or '') if item else ''
     if request.unit == Unit.SEASONS:
@@ -547,6 +565,7 @@ def _leaving_item(conn, request, clock, locale, *, item, episodes):
                        tmdb_url=tmdb_url(item['title']) if item else None,
                        library_title=item['library_title'] if item else None,
                        year=item['year'] if item else None,
+                       **_leaving_scope(item, request, episodes),
                        library_key=(str(item['library_key'])
                                     if item and item['library_key'] is not None else None))
 

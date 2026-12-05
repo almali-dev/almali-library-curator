@@ -7,6 +7,13 @@
   </svg>
 {%- endmacro %}
 
+{# #128: what a series or seasons scope deletes; #206 shares it with Leaving soon. #}
+{% macro scope_line(item) -%}
+  {% if item.episode_count is defined and item.episode_count is not none %}
+    <p class="candidate-scope text-muted">{% if item.kind == 'series' %}{{ t('item.scope.whole_series') }} · {{ t(plural(item.season_count or 0, 'item.scope.seasons'), count=item.season_count or 0) }} · {% endif %}{{ t(plural(item.episode_count, 'item.scope.episodes'), count=item.episode_count) }}</p>
+  {% endif %}
+{%- endmacro %}
+
 {% macro type_badge(kind) -%}
   {% set kind = kind if kind in ('series', 'seasons', 'movie') else 'unknown' %}
   <span class="badge badge-type">{{ icon(kind if kind != 'unknown' else 'warning') }}{{ t('badge.' ~ kind) }}</span>
@@ -196,9 +203,7 @@
         </div>
         {{ card_meta(item.size, item.disk, item.library|default(none), show_disk) }}
         {{ score_group(item.title, item.rating, item.rating_source, item.imdb_url|default(none), item.imdb_rating|default(none), item.tmdb_url|default(none), item.tmdb_rating|default(none)) }}
-        {% if item.episode_count is defined and item.episode_count is not none %}
-          <p class="candidate-scope text-muted">{% if item.kind == 'series' %}{{ t('item.scope.whole_series') }} · {{ t(plural(item.season_count or 0, 'item.scope.seasons'), count=item.season_count or 0) }} · {% endif %}{{ t(plural(item.episode_count, 'item.scope.episodes'), count=item.episode_count) }}</p>
-        {% endif %}
+        {{ scope_line(item) }}
         {{ redownload_warning(item.warning) }}
         {# #193: the reason closes the column, level with the bottom of the poster. #}
         <div class="card-foot"><p class="candidate-reason text-muted">{{ item.reason }}</p></div>
