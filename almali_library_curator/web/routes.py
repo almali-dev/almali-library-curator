@@ -117,10 +117,16 @@ def _scope_key(media_item_id, unit, seasons):
     return (media_item_id, unit, tuple(sorted(seasons)))
 
 
+# #207: the only query keys a pager link carries. Copying the whole query
+# would hand url_for its own control keys (_scheme, _external, _anchor,
+# _method, endpoint) from any link the owner opens.
+LIBRARY_PAGER_KEYS = ('tab', 'category', 'sort', 'type', 'library', 'reverse', 'per_page', 'lang')
+
+
 @bp.app_template_global('library_page_url')
 def _library_page_url(number):
     """A pager link that keeps the tab, the filter, the sort and the language."""
-    args = request.args.to_dict(flat=True)
+    args = {key: request.args[key] for key in LIBRARY_PAGER_KEYS if key in request.args}
     args['page'] = number
     return url_for('web.library', **args)
 
