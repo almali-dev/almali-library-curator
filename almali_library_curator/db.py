@@ -11,7 +11,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 
 # Full reports are bounded; lightweight run metadata remains available to the
 # scheduler. The newest successful display survives even a long failure streak.
@@ -601,6 +601,14 @@ MIGRATIONS: tuple[str, ...] = (
     WHEN NEW.run_id = {_LATEST_FINISHED_RUN} BEGIN
         {_scan_rows_publish('NEW.snapshot', 'NEW.run_id')}
     END;
+    """,
+    # 024 — #215: the deleted sums of the Library summary and the History
+    # months filter on ``outcome`` over a table that is never pruned. A
+    # covering index answers them without reading every event. Additive: no
+    # row is touched and every query keeps its exact result.
+    """
+    CREATE INDEX idx_removal_events_outcome
+        ON removal_events(outcome, occurred_at, freed_bytes);
     """,
 )
 
