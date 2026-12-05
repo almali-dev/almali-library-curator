@@ -11,6 +11,34 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ### Fixed
 
+- Saving **Settings** no longer writes values set by `ALC_*` environment
+  variables into `settings.json`, as README promises: only the options the
+  page edits and no variable manages are stored. An option a variable manages
+  is shown disabled with the variable's name, and a posted value for it
+  changes nothing. With `ALC_DRY_RUN` set, the go-live confirmation no longer
+  says "Dry run is off" while the variable keeps dry run on (#231).
+- A `settings.json` that cannot be read no longer becomes the defaults without
+  a trace: the app logs `settings_file_unreadable`, shows a persistent banner
+  and refuses to save over the damaged file, so the corrupt bytes stay until
+  they are repaired or removed. Bytes that are not UTF-8 count as damaged too,
+  instead of stopping the boot with an unlogged error. A stored value of the
+  wrong type falls back to its default with a `settings_value_invalid` warning
+  and the banner names the affected keys, because such a default can widen
+  what deletion may touch; saving the Settings form repairs them. Every save
+  keeps the previous content as `settings.json.bak`, and the write now calls
+  `fsync` on the file and on its directory (#232).
+- A whole-movie removal on the Radarr route covers every version of the
+  movie (#234): the sharing guard and the per-file "proved gone" check once
+  looked at the movie's own file only, while `delete_movie(deleteFiles=true)`
+  removes all of them. A version another library's row still points at now
+  refuses the removal (`shared_file`) before anything is sent, and a version
+  file that survives is never reported as deleted (`files_present`). The
+  preview lists and sizes every version file too. A movie with a single
+  version is unchanged.
+- After the merge with #231, saving **Settings** also stores the default of a
+  wrong-typed key the page does not edit (for example `plex_timeout_seconds`),
+  so the banner's promise that saving repairs every key it names holds (#232).
+
 ### Tests
 
 - A test pins that an unknown stored kill-switch value (for example `bogus`)

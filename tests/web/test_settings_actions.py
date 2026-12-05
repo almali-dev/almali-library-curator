@@ -163,6 +163,23 @@ def test_saving_the_settings_form_repairs_the_values_and_clears_the_banner(clien
     assert saved['protected_libraries'] == ['Movies', 'Shows']
 
 
+def test_saving_the_settings_form_also_repairs_a_wrong_typed_key_the_form_does_not_edit(
+        client, app):
+    """#231 x #232: a save stores only the keys the form edits, yet the banner
+    promises that saving repairs every key it names, so those are stored too."""
+    path = app.config['SETTINGS'].config_dir / 'settings.json'
+    path.write_text(json.dumps({'plex_timeout_seconds': 'slow', 'grace_days': 7}))
+    assert 'plex_timeout_seconds' in client.get('/').get_data(as_text=True)
+
+    response = client.post('/settings', data={'grace_days': '9'})
+
+    assert response.status_code == 303
+    assert 'settings-banner' not in client.get('/').get_data(as_text=True)
+    saved = json.loads(path.read_text())
+    assert isinstance(saved['plex_timeout_seconds'], float)
+    assert saved['grace_days'] == 9
+
+
 def test_saving_settings_over_a_corrupt_file_is_reported_and_keeps_the_bytes(client, app):
     path = app.config['SETTINGS'].config_dir / 'settings.json'
     original = b'not json{{{'

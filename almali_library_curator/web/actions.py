@@ -2,7 +2,7 @@
 import json
 import logging
 import os
-from dataclasses import asdict, replace
+from dataclasses import asdict, fields, replace
 from pathlib import Path
 import re
 import tempfile
@@ -13,7 +13,8 @@ from flask import abort, current_app, flash, g, jsonify, redirect, render_templa
 
 from almali_library_curator import library_scope, secret_store
 from almali_library_curator.config import (
-    PLEX_TOKEN_STORED, SERVICE_KEY_FIELDS, SettingsFileUnreadable, update_settings_file,
+    PLEX_TOKEN_STORED, RUNTIME_FIELDS, SECRET_FIELDS, SERVICE_KEY_FIELDS, Settings,
+    SettingsFileUnreadable, update_settings_file,
 )
 from almali_library_curator.detection.models import Candidate, Category, Unit
 from almali_library_curator.i18n import translate
@@ -48,6 +49,12 @@ from almali_library_curator.web.views import (
 )
 
 logger = logging.getLogger(__name__)
+
+# #232: the Settings fields the settings file stores (never a secret, a
+# runtime fact or a path the process derives).
+_STORED_SETTINGS = frozenset(
+    field_.name for field_ in fields(Settings)
+) - SECRET_FIELDS - RUNTIME_FIELDS - {'config_dir', 'database_path'}
 
 
 class InvalidScope(ValueError):
@@ -963,6 +970,12 @@ def register_actions(bp):
         environment manages, so no ALC_* value is ever written back."""
         changes = {name: getattr(settings, name) for name in EDITABLE_SETTINGS
                    if name not in current.env_managed_fields}
+        # #232: a stored key of the wrong type runs on its default, and the
+        # banner promises that saving repairs it, so its default is stored
+        # too, even when the form does not edit it (still never an ALC_* value).
+        changes.update({name: getattr(settings, name) for name in current.settings_invalid_keys
+                        if name in _STORED_SETTINGS and name not in current.env_managed_fields
+                        and name not in changes})
         changes['thresholds'] = asdict(settings.thresholds)
         return update_settings_file(settings.config_dir, changes)
 
