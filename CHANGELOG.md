@@ -9,6 +9,21 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- The poster cache under `/config/posters` stays bounded: after each scan
+  the images and markers no stored thumb names any more (old artwork) and
+  stale temporary files are removed. A failed prune only logs
+  `poster_cache_prune_failed`; the scan still finishes (#209).
+- A poster Plex has no image for (a 404, a refused redirect, a non-image or
+  oversized answer) is remembered for an hour, so its card no longer asks
+  Plex on every view, and its placeholder may stay five minutes in the
+  browser (`private, max-age=300`). An outage keeps the one-minute cooldown
+  and its uncached placeholder (#212).
+- Poster fetches share one Plex client per process (one connection pool,
+  one throttle, now lock-guarded), and concurrent misses for one poster
+  fetch it once (#213).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed
