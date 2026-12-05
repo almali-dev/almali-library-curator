@@ -239,7 +239,10 @@ def create_app(settings: Settings | None = None, *, scan_runner=None, clock=None
 
     @app.after_request
     def _security_headers(response):
-        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; frame-ancestors 'none'; "
+            # #208: neither directive falls back to default-src.
+            "form-action 'self'; base-uri 'none'; object-src 'none'")
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
