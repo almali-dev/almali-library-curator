@@ -151,6 +151,11 @@ class LeavingItem:
     def has_poster(self) -> bool:
         """True when the stored thumb may become a poster request (S3)."""
         return is_poster_thumb(self.thumb)
+    # #206: the type badge and the scope line every other card shows. The
+    # counts are None for a movie or a version, which has no scope line.
+    kind: str | None = None
+    season_count: int | None = None
+    episode_count: int | None = None
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from unittest.mock import patch
 
+from html import unescape
+
 from markupsafe import Markup
+
+from almali_library_curator.i18n import translate
 
 from almali_library_curator.detection.models import Unit
 from almali_library_curator.lifecycle import LifecycleEngine
@@ -198,3 +202,48 @@ def test_a_damaged_request_stays_unreadable_beside_the_healthy_ones(app, conn):
     items = attached(conn, app).leaving_soon.items
     assert [(row.title, row.unreadable) for row in items] == [
         ("Healthy", False), ("Damaged", True)]
+
+
+def leaving_card(response, title):
+    """The Leaving soon card whose title starts with ``title``, as page text."""
+    html = response.get_data(as_text=True)
+    cards = html.split('<article class="candidate-row card leaving-row"')[1:]
+    [card] = [c for c in cards if f'<h3 class="candidate-title">{title}' in c]
+    return " ".join(Markup(card.split("</article>")[0]).striptags().split())
+
+
+def test_a_series_card_shows_its_type_badge_and_its_scope(app, conn, client):
+    """#206: the same type badge and scope line as a Candidates card."""
+    engine = engine_for(app, conn)
+    seed_show(conn, engine)
+
+    for lang in ("en", "ca", "es"):
+        tr = lambda key, **params: unescape(translate(key, lang)).format(**params)
+        words = (tr("badge.series"),
+                 " · ".join((tr("item.scope.whole_series"), tr("item.scope.seasons.other", count=3),
+                             tr("item.scope.episodes.other", count=6))))
+        card = leaving_card(client.get(f"/?tab=leaving_soon&lang={lang}"), "Show")
+        for expected in words:
+            assert expected in card, (lang, card)
+
+
+def test_a_seasons_card_counts_only_the_episodes_of_its_seasons(app, conn, client):
+    engine = engine_for(app, conn)
+    seed_show(conn, engine, mark_unit=Unit.SEASONS, wanted=(2, 3))
+
+    card = leaving_card(client.get("/?tab=leaving_soon&lang=en"), "Show")
+
+    assert "Seasons" in card and "4 episodes" in card
+    assert "Whole series" not in card
+
+
+def test_a_movie_card_shows_the_movie_badge_and_no_scope_line(app, conn, client):
+    engine = engine_for(app, conn)
+    seed_movies(conn, engine, 1, first=1)
+
+    response = client.get("/?tab=leaving_soon&lang=en")
+    card = leaving_card(response, "Movie 1")
+
+    assert card.startswith("Movie") or " Movie " in card
+    assert "episode" not in card
+    assert 'class="badge badge-type"' in response.get_data(as_text=True)

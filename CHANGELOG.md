@@ -31,6 +31,13 @@ While pre-1.0, every completed task bumps the minor version (see the
   injected form could not post to another site and an injected `<base>`
   could not redirect the app's forms and assets (#208).
 
+### Changed
+
+- Leaving soon cards show the same type badge as the Candidates and
+  Protected cards, and a series or seasons card says what it deletes
+  ("Whole series · 3 seasons · 6 episodes", or the episodes of its seasons).
+  A movie or one version shows the movie badge and no scope line (#206).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed
