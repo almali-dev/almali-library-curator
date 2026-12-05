@@ -83,6 +83,16 @@ While pre-1.0, every completed task bumps the minor version (see the
   one throttle, now lock-guarded), and concurrent misses for one poster
   fetch it once (#213).
 
+### Changed
+
+- Each request no longer repeats setup work when nothing changed (#217):
+  the settings are cached per process, keyed by `settings.json`,
+  `secrets.json`, `secrets.key` (inode, modification time, size) and the
+  `ALC_*` environment, so a save or a forgotten key is still seen by the next
+  request; a database file this process already prepared (owner-only, WAL)
+  skips the chmods and the WAL switch, unless its mode or a sidecar's was
+  widened since; and `asset_url` reads each static asset once per request.
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed

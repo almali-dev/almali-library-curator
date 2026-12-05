@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import stat
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -759,7 +761,11 @@ def connect(database_path: str | Path) -> sqlite3.Connection:
     """Open a connection with foreign keys, WAL and the #110 read settings."""
     path = Path(database_path)
     is_memory_database = str(database_path) == ":memory:"
-    if not is_memory_database:
+    # #217: a file this process already prepared (owner-only, WAL) skips the
+    # directory, the chmods and the WAL switch; a replaced file is new again.
+    identity = None if is_memory_database else _file_identity(path)
+    prepared = identity is not None and identity in _prepared_files
+    if not is_memory_database and not prepared:
         path.parent.mkdir(parents=True, exist_ok=True)
         _create_private_database(path)
     conn = sqlite3.connect(path, timeout=30.0)
@@ -769,6 +775,16 @@ def connect(database_path: str | Path) -> sqlite3.Connection:
     if current > SCHEMA_VERSION:
         conn.close()
         raise _newer_schema_error(current)
+    if prepared:
+        # WAL is a property of the file, set when it was prepared; a cheap
+        # read-back confirms nothing switched it off since, else the file is
+        # prepared again below.
+        if str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal":
+            conn.execute("PRAGMA synchronous = " + SYNCHRONOUS)
+            conn.execute(f"PRAGMA cache_size = -{CACHE_SIZE_KIB}")
+            return conn
+        with _prepared_lock:
+            _prepared_files.discard(identity)
     try:
         conn.execute("PRAGMA journal_mode = WAL")
     except sqlite3.OperationalError:
@@ -785,7 +801,43 @@ def connect(database_path: str | Path) -> sqlite3.Connection:
     conn.execute(f"PRAGMA cache_size = -{CACHE_SIZE_KIB}")
     if not is_memory_database:
         _private_database_files(path)
+        if journal_mode == "wal":
+            identity = _file_identity(path)
+            if identity is not None:
+                with _prepared_lock:
+                    _prepared_files.add(identity)
     return conn
+
+
+# #217: the files this process prepared, by device and inode.
+_prepared_files: set[tuple[str, int, int]] = set()
+_prepared_lock = threading.Lock()
+
+
+def _file_identity(path: Path) -> tuple[str, int, int] | None:
+    """The file's device and inode, or ``None`` when it must be prepared.
+
+    A file (or a SQLite sidecar) whose mode was widened since it was prepared
+    counts as unprepared, so the next connection restricts it again.
+    """
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    for candidate in (info, *_sidecar_stats(path)):
+        if stat.S_IMODE(candidate.st_mode) & 0o077:
+            return None
+    return str(path.resolve()), info.st_dev, info.st_ino
+
+
+def _sidecar_stats(path: Path) -> list[os.stat_result]:
+    found = []
+    for suffix in ("-wal", "-shm"):
+        try:
+            found.append(os.stat(f"{path}{suffix}"))
+        except OSError:
+            continue
+    return found
 
 
 def _migration_statements(script: str) -> list[str]:

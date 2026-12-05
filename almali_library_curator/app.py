@@ -303,7 +303,11 @@ def create_app(settings: Settings | None = None, *, scan_runner=None, clock=None
     @app.template_global()
     def asset_url(filename: str) -> str:
         """A static URL carrying the asset's current content version (#110)."""
-        version = asset_version(filename, app.static_folder)
+        # #217: one stat per asset and request; a page names icons.svg often.
+        versions = g.setdefault("asset_versions", {})
+        if filename not in versions:
+            versions[filename] = asset_version(filename, app.static_folder)
+        version = versions[filename]
         return url_for(
             "static",
             filename=filename,
