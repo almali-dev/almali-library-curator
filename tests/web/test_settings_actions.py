@@ -1,6 +1,7 @@
 """Validated settings saves are atomic and exclude all credential inputs."""
 from dataclasses import replace
 from html import unescape
+import json
 import re
 
 import pytest
@@ -109,3 +110,68 @@ def test_the_settings_screen_shows_the_rating_source_in_each_language(client, lo
     assert translate('settings.rating_source', locale) in page
     for choice in ('critic', 'audience', 'highest'):
         assert translate(f'settings.rating_source.{choice}', locale) in page
+
+
+def test_a_corrupt_settings_file_shows_a_warning_banner_on_every_page(client, app):
+    config_dir = app.config['SETTINGS'].config_dir
+    path = config_dir / 'settings.json'
+    original = b'not json{{{'
+    path.write_bytes(original)
+
+    for page in ('/', '/history'):
+        html = client.get(page).get_data(as_text=True)
+        assert re.search(r'<div class="settings-banner" role="alert">', html), page
+        assert translate('settings.file_unreadable', 'en') in html, page
+
+    # The banner reports the damage; it never rewrites the damaged bytes.
+    assert path.read_bytes() == original
+
+
+def test_a_wrong_typed_protection_value_shows_a_banner_naming_the_key(client, app):
+    # A wrong-typed protection value falls back to its default, which widens
+    # what deletion may touch. That is not a refusal, but it is never silent.
+    from almali_library_curator.web.resources import get_settings
+
+    path = app.config['SETTINGS'].config_dir / 'settings.json'
+    path.write_text(json.dumps({'protected_libraries': 'Movies'}))
+
+    html = client.get('/').get_data(as_text=True)
+
+    assert re.search(r'<div class="settings-banner" role="alert">', html), html
+    page = ' '.join(unescape(html).split())
+    assert translate('settings.invalid_keys', 'en').replace(
+        '{keys}', 'protected_libraries') in page
+    with app.test_request_context('/'):
+        assert get_settings().protected_libraries == ()
+
+
+def test_a_valid_settings_file_shows_no_settings_banner(client):
+    for page in ('/', '/history'):
+        assert 'settings-banner' not in client.get(page).get_data(as_text=True), page
+
+
+def test_saving_the_settings_form_repairs_the_values_and_clears_the_banner(client, app):
+    path = app.config['SETTINGS'].config_dir / 'settings.json'
+    path.write_text(json.dumps({'protected_libraries': 'Movies'}))
+    assert 'settings-banner' in client.get('/').get_data(as_text=True)
+
+    response = client.post('/settings', data={'protected_libraries': 'Movies, Shows'})
+
+    assert response.status_code == 303
+    assert 'settings-banner' not in client.get('/').get_data(as_text=True)
+    saved = json.loads(path.read_text())
+    assert saved['protected_libraries'] == ['Movies', 'Shows']
+
+
+def test_saving_settings_over_a_corrupt_file_is_reported_and_keeps_the_bytes(client, app):
+    path = app.config['SETTINGS'].config_dir / 'settings.json'
+    original = b'not json{{{'
+    path.write_bytes(original)
+
+    response = client.post('/settings', data={'grace_days': '30'})
+
+    assert response.status_code == 303
+    with client.session_transaction() as session:
+        assert session['_flashes'][-1][1] == 'web.flash.settings_file_unreadable'
+    assert path.read_bytes() == original
+    assert not (path.parent / 'settings.json.bak').exists()

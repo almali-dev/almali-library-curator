@@ -13,7 +13,7 @@ from flask import abort, current_app, flash, g, jsonify, redirect, render_templa
 
 from almali_library_curator import library_scope, secret_store
 from almali_library_curator.config import (
-    PLEX_TOKEN_STORED, SERVICE_KEY_FIELDS, update_settings_file,
+    PLEX_TOKEN_STORED, SERVICE_KEY_FIELDS, SettingsFileUnreadable, update_settings_file,
 )
 from almali_library_curator.detection.models import Candidate, Category, Unit
 from almali_library_curator.i18n import translate
@@ -311,6 +311,10 @@ def _perform(action, success, endpoint='web.library', *, flash_params=None, **pa
         key = 'web.flash.version_stale'
     except UncuratedItemError:
         key = 'web.flash.not_curated'
+    except SettingsFileUnreadable:
+        # #232: the file exists but cannot be read. The save refuses and the
+        # damaged bytes stay; the banner on every screen explains the rest.
+        key = 'web.flash.settings_file_unreadable'
     except Exception as error:
         # A collection write may fail AFTER the durable engine transition.
         # Do not claim success, roll it back, or expose an external error body.

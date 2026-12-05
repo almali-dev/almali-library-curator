@@ -9,15 +9,19 @@ until the owner turns real deletion on.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import tempfile
-from dataclasses import asdict, dataclass, field, fields
+import threading
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Mapping
 
 from almali_library_curator import secret_store
 from almali_library_curator.i18n import SUPPORTED_LOCALES
+
+logger = logging.getLogger(__name__)
 
 ENV_PREFIX = "ALC_"
 DEFAULT_CONFIG_DIR = "/config"
@@ -43,7 +47,8 @@ SECRET_FIELDS = frozenset(
 # from or written to the settings file.
 RUNTIME_FIELDS = frozenset(
     {"plex_token_status", "plex_env_managed", "stored_secrets", "unreadable_secrets",
-     "env_managed_services", "env_managed_fields"}
+     "env_managed_services", "env_managed_fields", "settings_file_unreadable",
+     "settings_invalid_keys"}
 )
 
 # S20: the optional services whose keys are entered in the app, with their
@@ -142,6 +147,14 @@ class Settings:
     env_managed_services: tuple[str, ...] = ()
     # #231: the settings an ALC_* variable sets for this run.
     env_managed_fields: tuple[str, ...] = ()
+    # #232: the settings file exists but cannot be read. The defaults are in
+    # use, every screen says so, and no write replaces the damaged bytes.
+    settings_file_unreadable: bool = False
+    # #232: the stored keys whose value had the wrong type, so its default is
+    # in use. A default can widen what deletion may touch (no protected
+    # library, every library curated, no excluded user), so every screen names
+    # them. Runtime only: the file keeps the value the owner must repair.
+    settings_invalid_keys: tuple[str, ...] = ()
     media_root: str = "/media"
     unraid_root: str = ""
     thresholds: Thresholds = field(default_factory=Thresholds)
@@ -170,7 +183,7 @@ class Settings:
         object.__setattr__(self, "curated_libraries", tuple(self.curated_libraries))
         object.__setattr__(self, "excluded_users", tuple(self.excluded_users))
         for name in ("stored_secrets", "unreadable_secrets", "env_managed_services",
-                     "env_managed_fields"):
+                     "env_managed_fields", "settings_invalid_keys"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
         object.__setattr__(self, "plex_path_map", _parse_path_map(self.plex_path_map))
 
@@ -228,14 +241,108 @@ def _validated_locale(value: Any) -> str:
     return value
 
 
-def _read_settings_file(path: Path) -> dict[str, Any]:
+class SettingsFileUnreadable(RuntimeError):
+    """#232: the settings file exists but cannot be read.
+
+    A write would replace the damaged bytes with the defaults, which makes the
+    loss permanent, so every write refuses instead and the owner repairs or
+    removes the file.
+    """
+
+
+def _file_signature(path: Path) -> tuple:
+    try:
+        info = path.stat()
+    except OSError:
+        return (None,)
+    return (info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+_reported: set[tuple] = set()
+_reported_lock = threading.Lock()
+
+
+def _report_once(signature: tuple) -> bool:
+    """True the first time a problem is seen for this path and on-disk state."""
+    with _reported_lock:
+        if signature in _reported:
+            return False
+        _reported.add(signature)
+        return True
+
+
+def _report_unreadable(path: Path, reason: str) -> None:
+    # Reported once per file and distinct on-disk state, not on every request.
+    if _report_once(("unreadable", str(path), reason, _file_signature(path))):
+        logger.warning("settings_file_unreadable",
+                       extra={"path": str(path), "reason": reason})
+
+
+def _report_invalid_value(path: Path, key: str) -> None:
+    # The values themselves are never logged: a key name is enough to repair.
+    if _report_once(("invalid", str(path), key, _file_signature(path))):
+        logger.warning("settings_value_invalid", extra={"path": str(path), "key": key})
+
+
+def _read_settings_file_with_reason(path: Path) -> tuple[dict[str, Any], str | None]:
+    """The stored object, or the reason it cannot be used (never a raise)."""
     if not path.exists():
-        return {}
+        return {}, None
     try:
         content = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return content if isinstance(content, dict) else {}
+    except UnicodeDecodeError:
+        # Bytes that are not UTF-8 are a damaged file too: the same defaults,
+        # the same banner and the same refusal to overwrite it.
+        return {}, "invalid_encoding"
+    except OSError:
+        return {}, "os_error"
+    except json.JSONDecodeError:
+        return {}, "invalid_json"
+    if not isinstance(content, dict):
+        return {}, "not_an_object"
+    return content, None
+
+
+def _readable_settings_file(path: Path) -> dict[str, Any]:
+    """The stored settings, or a refusal: a damaged file is never overwritten."""
+    values, reason = _read_settings_file_with_reason(path)
+    if reason is not None:
+        _report_unreadable(path, reason)
+        raise SettingsFileUnreadable(
+            f"the settings file {path} exists but cannot be read ({reason}); "
+            "repair or remove it before saving"
+        )
+    return values
+
+
+def _atomic_write(path: Path, content: bytes) -> None:
+    """Replace ``path`` atomically, durably and owner-only."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+
+
+def _fsync_directory(directory: Path) -> None:
+    """Make the rename durable; a filesystem that refuses is not an error."""
+    try:
+        handle = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(handle)
+    except OSError:
+        pass
+    finally:
+        os.close(handle)
 
 
 def _write_settings_file(path: Path, values: Mapping[str, Any]) -> None:
@@ -248,7 +355,9 @@ def update_settings_file(config_dir: str | Path, changes: Mapping[str, Any]) -> 
     """Change only the named non-secret keys of the settings file, atomically.
 
     Unlike :func:`save_settings`, values resolved from the environment are
-    never written back: every other key keeps its stored value.
+    never written back: every other key keeps its stored value. A file that
+    cannot be read is refused, so a damaged file is never replaced by the
+    changes alone (#232).
     """
     refused = (SECRET_FIELDS | RUNTIME_FIELDS | {"config_dir", "database_path"}) & set(changes)
     if refused:
@@ -262,22 +371,23 @@ def _write_settings_changes(
     path: Path, changes: Mapping[str, Any], *, replace: bool = False
 ) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    values = dict(changes) if replace else _read_settings_file(path)
-    if not replace:
-        values.update(changes)
     # A symlinked settings file keeps its link: the new content replaces the
     # resolved target, not the link itself.
     target = path.resolve() if path.is_symlink() else path
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(dir=target.parent, prefix=f".{SETTINGS_FILE_NAME}.")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps(values, indent=2, sort_keys=True) + "\n")
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, target)
-    except BaseException:
-        os.unlink(temporary)
-        raise
+    # The damaged bytes of an unreadable file stay untouched (#232): a write
+    # never starts from {} nor from the values the screens happen to hold.
+    values = _readable_settings_file(target)
+    previous = target.read_bytes() if target.exists() else None
+    if not replace:
+        values.update(changes)
+    else:
+        values = dict(changes)
+    if previous is not None:
+        # The last good copy, kept before the new one replaces it.
+        _atomic_write(target.with_name(target.name + ".bak"), previous)
+    _atomic_write(target, (json.dumps(values, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+    _fsync_directory(target.parent)
     return path
 
 
@@ -341,6 +451,31 @@ def _env_overrides(env: Mapping[str, str]) -> dict[str, Any]:
     return overrides
 
 
+# #232: the stored values are typed like the environment path types them. A
+# value of the wrong type falls back to its default with a warning instead of
+# reaching a later bare TypeError. A value of the right type that a validator
+# refuses (an unsupported language, a bad scan time, an unusable path map) is
+# still refused, exactly as the environment path refuses it.
+def _coerced_stored_value(default: Any, value: Any) -> tuple[bool, Any]:
+    """The stored JSON value as the type of its default, or a refusal."""
+    if isinstance(default, bool):
+        return isinstance(value, bool), value
+    if isinstance(default, int):
+        # ``True`` is an ``int`` in Python; a switch is never a number.
+        return isinstance(value, int) and not isinstance(value, bool), value
+    if isinstance(default, float):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False, None
+        return True, float(value)
+    if isinstance(default, str):
+        return isinstance(value, str), value
+    if isinstance(default, (tuple, list)):
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            return True, tuple(value)
+        return False, None
+    return False, None
+
+
 def _serializable(settings: Settings) -> dict[str, Any]:
     values = asdict(settings)
     values.pop("config_dir", None)
@@ -359,6 +494,17 @@ def load_settings(
     The settings file is created with the defaults on first run. Environment
     variables win over the file and are never written back to it.
 
+    #232: a settings file that cannot be read never stops the app. It is
+    logged once as ``settings_file_unreadable``, the defaults apply and
+    ``settings_file_unreadable`` is ``True`` so every screen says so; the
+    damaged bytes stay and a save refuses to replace them. Bytes that are not
+    UTF-8 count as damaged like invalid JSON.
+
+    #232: a stored value of the wrong type falls back to its default and is
+    named in ``settings_invalid_keys``, so the screens can say which defaults
+    widened what deletion may touch. That alone never refuses a save, because
+    the Settings form is how the owner repairs it.
+
     The Plex token resolves as ``ALC_PLEX_TOKEN`` > the encrypted store >
     empty. An unreadable store never raises: the token is empty and
     ``plex_token_status`` is ``unreadable`` (S12 rule 9). A blank
@@ -373,7 +519,9 @@ def load_settings(
     directory.mkdir(parents=True, exist_ok=True)
 
     settings_path = directory / SETTINGS_FILE_NAME
-    saved = _read_settings_file(settings_path)
+    saved, unreadable_reason = _read_settings_file_with_reason(settings_path)
+    if unreadable_reason is not None:
+        _report_unreadable(settings_path, unreadable_reason)
 
     base = Settings(config_dir=directory)
     stored: dict[str, Any] = {
@@ -381,16 +529,48 @@ def load_settings(
         for name in (field_.name for field_ in fields(Settings))
         if name not in {"config_dir", "database_path"} | SECRET_FIELDS | RUNTIME_FIELDS
     }
-    stored.update({key: value for key, value in saved.items() if key in stored})
+    # #232: the stored keys that fell back to their default, so every screen
+    # can name them; never written back to the file.
+    invalid_keys: list[str] = []
+    for name, value in saved.items():
+        if name == "thresholds" or name not in stored:
+            continue
+        if name == "plex_path_map":
+            # Its validator owns every refusal: an unusable mapping is never
+            # silently dropped, because that would lose filesystem visibility.
+            stored[name] = _parse_path_map(value)
+            continue
+        ok, coerced = _coerced_stored_value(stored[name], value)
+        if not ok:
+            _report_invalid_value(settings_path, name)
+            invalid_keys.append(name)
+            continue
+        try:
+            # The per-field validators of ``__post_init__`` decide the rest. A
+            # value they refuse (an unsupported language, a bad scan time) is
+            # still refused, exactly as the environment path refuses it.
+            replace(base, **{name: coerced})
+        except TypeError:
+            _report_invalid_value(settings_path, name)
+            invalid_keys.append(name)
+            continue
+        stored[name] = coerced
 
     threshold_values = asdict(Thresholds())
-    raw_thresholds = stored.pop("thresholds", None)
-    if isinstance(raw_thresholds, Thresholds):
-        threshold_values.update(asdict(raw_thresholds))
-    elif isinstance(raw_thresholds, Mapping):
-        threshold_values.update(
-            {key: value for key, value in raw_thresholds.items() if key in threshold_values}
-        )
+    raw_thresholds = saved.get("thresholds")
+    if isinstance(raw_thresholds, Mapping):
+        for name, default in threshold_values.items():
+            if name not in raw_thresholds:
+                continue
+            value = raw_thresholds[name]
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                threshold_values[name] = value
+            else:
+                _report_invalid_value(settings_path, f"thresholds.{name}")
+                invalid_keys.append(f"thresholds.{name}")
+    elif raw_thresholds is not None:
+        _report_invalid_value(settings_path, "thresholds")
+        invalid_keys.append("thresholds")
     stored["thresholds"] = threshold_values
 
     # Validate overrides before creating the defaults file, so a refused
@@ -413,6 +593,13 @@ def load_settings(
 
     resolved["plex_env_managed"] = any(name in overrides for name in PLEX_ENVIRONMENT_FIELDS)
     resolved["env_managed_fields"] = tuple(sorted(overrides))
+    # #232: the defaults are in use and every screen says so; the damaged file
+    # is left alone and a save refuses instead of replacing it.
+    resolved["settings_file_unreadable"] = unreadable_reason is not None
+    # #232: a value of the wrong type fell back to its default, which can widen
+    # what deletion may touch; the screens name the keys until a save repairs
+    # them. A save is never refused for this (it is the repair path).
+    resolved["settings_invalid_keys"] = tuple(invalid_keys)
     resolved["env_managed_services"] = tuple(
         service for service, names in SERVICE_ENVIRONMENT_FIELDS.items()
         if any(name in overrides for name in names)
