@@ -9,6 +9,10 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-05
+
+Upgrade notes: Migrations 024 and 025 add indexes only; no row changes.
+
 ### Changed
 
 - The rating and score sorts of the Library lists read an index (migration
