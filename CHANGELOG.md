@@ -9,6 +9,16 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- A `settings.json` that cannot be read no longer becomes the defaults without
+  a trace: the app logs `settings_file_unreadable`, shows a persistent banner
+  and refuses to save over the damaged file, so the corrupt bytes stay until
+  they are repaired or removed. A stored value of the wrong type falls back to
+  its default with a `settings_value_invalid` warning instead of a later
+  `TypeError`, every save keeps the previous content as `settings.json.bak`,
+  and the write now calls `fsync` on the file and on its directory (#232).
+
 ## [0.65.0] - 2026-12-05
 
 Upgrade notes: Migrations 024 and 025 add indexes only; no row changes.

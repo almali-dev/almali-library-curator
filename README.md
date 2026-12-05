@@ -447,6 +447,16 @@ signing key, and the SQLite database. `settings.json`, the database and its
 SQLite `-wal`/`-shm` sidecars are owner-only (mode 0600), even with a permissive
 umask. Back the whole directory up.
 
+Every save syncs the new `settings.json` to disk before it replaces the old
+one, and keeps the previous content as `settings.json.bak` (also mode 0600) as
+the last good copy. If `settings.json` cannot be read (damaged JSON, JSON that
+is not an object, or a file the app cannot open), the app still starts with
+the defaults, logs `settings_file_unreadable` and shows a banner on every
+screen, and it refuses to save until the file is repaired or removed: a
+stored value of the wrong type falls back to its default with a
+`settings_value_invalid` warning, and the damaged file is never rewritten from
+the defaults.
+
 Most options are edited in **Settings**. Any of them can be overridden per run
 with an `ALC_`-prefixed environment variable, which wins over the file and is
 never written back to it. The language of the interface and of the removal

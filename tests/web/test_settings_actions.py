@@ -109,3 +109,32 @@ def test_the_settings_screen_shows_the_rating_source_in_each_language(client, lo
     assert translate('settings.rating_source', locale) in page
     for choice in ('critic', 'audience', 'highest'):
         assert translate(f'settings.rating_source.{choice}', locale) in page
+
+
+def test_a_corrupt_settings_file_shows_a_warning_banner_on_every_page(client, app):
+    config_dir = app.config['SETTINGS'].config_dir
+    path = config_dir / 'settings.json'
+    original = b'not json{{{'
+    path.write_bytes(original)
+
+    for page in ('/', '/history'):
+        html = client.get(page).get_data(as_text=True)
+        assert re.search(r'<div class="settings-banner" role="alert">', html), page
+        assert translate('settings.file_unreadable', 'en') in html, page
+
+    # The banner reports the damage; it never rewrites the damaged bytes.
+    assert path.read_bytes() == original
+
+
+def test_saving_settings_over_a_corrupt_file_is_reported_and_keeps_the_bytes(client, app):
+    path = app.config['SETTINGS'].config_dir / 'settings.json'
+    original = b'not json{{{'
+    path.write_bytes(original)
+
+    response = client.post('/settings', data={'grace_days': '30'})
+
+    assert response.status_code == 303
+    with client.session_transaction() as session:
+        assert session['_flashes'][-1][1] == 'web.flash.settings_file_unreadable'
+    assert path.read_bytes() == original
+    assert not (path.parent / 'settings.json.bak').exists()

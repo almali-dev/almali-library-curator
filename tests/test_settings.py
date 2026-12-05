@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from almali_library_curator.config import ENV_PREFIX, load_settings
+from almali_library_curator.config import ENV_PREFIX, Thresholds, load_settings
 
 
 @pytest.mark.parametrize("value", ["/data:/media", "/data=/media;/other=/media/other", "= /media", "/data=", "/data=/media,,/other=/media/other", "/data=/media,", "relative=/media", "/data=relative", "/data=/media=extra"])
@@ -393,3 +393,201 @@ def test_the_deletion_switches_round_trip_and_the_environment_wins(tmp_path):
                                           "ALC_SONARR_DELETES": "false"})
     assert (loaded.radarr_deletes, loaded.sonarr_deletes) == (True, False)
     assert json.loads((tmp_path / "settings.json").read_text())["radarr_deletes"] is False
+
+
+# -- S2/AUD-002 (#232): a damaged settings file is reported, never rewritten ---
+
+
+@pytest.mark.parametrize("content,reason", [
+    (b"not json{{{", "invalid_json"),
+    (b"[1, 2]", "not_an_object"),
+])
+def test_a_corrupt_settings_file_is_reported_and_the_defaults_apply(tmp_path, caplog, content, reason):
+    import logging
+
+    path = tmp_path / "settings.json"
+    path.write_bytes(content)
+    caplog.set_level(logging.INFO)
+    loaded = load_settings(tmp_path, env={})
+    assert loaded.dry_run is True and loaded.protected_libraries == ()
+    assert loaded.settings_file_unreadable is True
+    reported = [record for record in caplog.records
+                if record.getMessage() == "settings_file_unreadable"]
+    assert reported and reported[0].reason == reason
+    assert reported[0].path == str(path)
+    # The damaged bytes stay exactly as they are: nothing is rewritten from {}.
+    assert path.read_bytes() == content
+
+
+def test_an_unreadable_settings_file_is_reported_as_an_os_error(tmp_path, caplog, monkeypatch):
+    import logging
+    from pathlib import Path as PathType
+
+    path = tmp_path / "settings.json"
+    path.write_bytes(b'{"grace_days": 21}')
+    real_read_text = PathType.read_text
+
+    def refuse(self, *args, **kwargs):
+        if self == path:
+            raise PermissionError("not readable")
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(PathType, "read_text", refuse)
+    caplog.set_level(logging.INFO)
+    loaded = load_settings(tmp_path, env={})
+    assert loaded.settings_file_unreadable is True
+    reported = [record for record in caplog.records
+                if record.getMessage() == "settings_file_unreadable"]
+    assert reported and reported[0].reason == "os_error"
+    assert loaded.grace_days == 14
+
+
+def test_a_readable_settings_file_is_not_flagged(tmp_path):
+    (tmp_path / "settings.json").write_text(json.dumps({"grace_days": 21}))
+
+    loaded = load_settings(tmp_path, env={})
+
+    assert loaded.settings_file_unreadable is False
+
+
+@pytest.mark.parametrize("stored,invalid_key,default", [
+    ({"grace_days": "abc"}, "grace_days", 14),
+    ({"dry_run": "false"}, "dry_run", True),
+    ({"scheduler_enabled": 1}, "scheduler_enabled", True),
+    ({"minimum_rating": "high"}, "minimum_rating", 8.0),
+    ({"plex_page_size": "200"}, "plex_page_size", 200),
+    ({"collection_name": 3}, "collection_name", "Leaving soon"),
+    ({"protected_libraries": "Movies"}, "protected_libraries", ()),
+    ({"excluded_users": [1, 2]}, "excluded_users", ()),
+    ({"thresholds": {"never_watched_months": 0}},
+     "thresholds.never_watched_months", 3),
+    ({"thresholds": {"stalled_series_months": "six"}},
+     "thresholds.stalled_series_months", 6),
+    ({"thresholds": [1, 2]}, "thresholds", Thresholds().never_watched_months),
+])
+def test_an_invalid_stored_value_uses_the_default_and_is_reported(
+        tmp_path, caplog, stored, invalid_key, default):
+    import logging
+
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps(stored))
+    caplog.set_level(logging.INFO)
+    loaded = load_settings(tmp_path, env={})
+    reported = [record for record in caplog.records
+                if record.getMessage() == "settings_value_invalid"]
+    assert [getattr(record, "key") for record in reported] == [invalid_key]
+    if invalid_key == "thresholds" or invalid_key.startswith("thresholds."):
+        # The foundation loader keeps its contract (it drops thresholds); the
+        # runtime path the web and the scan read is where they apply.
+        from almali_library_curator.scan.settings import load_runtime_settings
+
+        runtime = load_runtime_settings(tmp_path)
+        if invalid_key == "thresholds":
+            assert runtime.thresholds == Thresholds()
+        else:
+            assert getattr(runtime.thresholds, invalid_key.split(".", 1)[1]) == default
+    else:
+        assert getattr(loaded, invalid_key) == default
+
+
+def test_a_value_the_validators_refuse_is_still_refused(tmp_path):
+    # S1e (#47): an unsupported language is refused, like an invalid scan time
+    # or rating source, instead of silently rendering the wrong screen. #232
+    # keeps that refusal: it mirrors the environment path, which raises too.
+    for stored, message in (({"scan_time": "25:00"}, "scan_time"),
+                            ({"locale": "fr"}, "locale"),
+                            ({"rating_source": "imdb"}, "rating_source")):
+        path = tmp_path / "settings.json"
+        path.write_text(json.dumps(stored))
+        with pytest.raises(ValueError, match=message):
+            load_settings(tmp_path, env={})
+        assert path.read_text() == json.dumps(stored)
+
+
+def test_a_valid_settings_file_loads_and_saves_exactly_as_before(tmp_path, caplog):
+    import logging
+    from dataclasses import replace
+
+    from almali_library_curator.config import save_settings
+    from almali_library_curator.scan.settings import load_runtime_settings
+
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({
+        "grace_days": 21, "dry_run": False, "minimum_rating": 9,
+        "protected_libraries": ["Movies", "Shows"],
+        "thresholds": {"never_watched_months": 9},
+    }))
+    caplog.set_level(logging.INFO)
+    loaded = load_runtime_settings(tmp_path)
+    assert loaded.settings_file_unreadable is False
+    assert (loaded.grace_days, loaded.dry_run, loaded.minimum_rating) == (21, False, 9.0)
+    assert loaded.protected_libraries == ("Movies", "Shows")
+    assert loaded.thresholds.never_watched_months == 9
+    assert loaded.thresholds.stalled_series_months == 6
+    assert not [record for record in caplog.records
+                if record.getMessage().startswith("settings_")]
+
+    save_settings(replace(loaded, grace_days=30))
+
+    assert load_runtime_settings(tmp_path) == replace(loaded, grace_days=30)
+
+
+def test_a_save_while_the_settings_file_is_corrupt_is_refused(tmp_path):
+    from almali_library_curator.config import (
+        SettingsFileUnreadable, save_settings, update_settings_file,
+    )
+
+    path = tmp_path / "settings.json"
+    original = b"not json{{{"
+    path.write_bytes(original)
+    with pytest.raises(SettingsFileUnreadable):
+        update_settings_file(tmp_path, {"plex_base_url": "http://plex:32400"})
+    assert path.read_bytes() == original
+    with pytest.raises(SettingsFileUnreadable):
+        save_settings(load_settings(tmp_path, env={}))
+    assert path.read_bytes() == original
+    assert not (tmp_path / "settings.json.bak").exists()
+
+
+def test_a_successful_save_keeps_the_last_good_copy(tmp_path):
+    from almali_library_curator.config import save_settings, update_settings_file
+
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"grace_days": 21}))
+    previous = path.read_bytes()
+    update_settings_file(tmp_path, {"grace_days": 30})
+    backup = tmp_path / "settings.json.bak"
+    assert backup.read_bytes() == previous
+    assert backup.stat().st_mode & 0o777 == 0o600
+    assert json.loads(path.read_text())["grace_days"] == 30
+
+    save_settings(load_settings(tmp_path, env={}))
+
+    assert json.loads(backup.read_text())["grace_days"] == 30
+
+
+def test_first_run_creates_the_file_without_a_backup(tmp_path):
+    load_settings(tmp_path, env={})
+    assert (tmp_path / "settings.json").exists()
+    assert not (tmp_path / "settings.json.bak").exists()
+
+
+def test_the_write_syncs_the_file_and_the_directory(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    from almali_library_curator.config import save_settings
+
+    loaded = load_settings(tmp_path, env={})
+    calls = []
+    real_fsync = os.fsync
+
+    def record(fd):
+        calls.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", record)
+    save_settings(loaded)
+
+    assert False in calls  # the settings file itself
+    assert calls[-1] is True  # and the directory that now names it

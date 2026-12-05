@@ -107,6 +107,8 @@ def _shell():
         # S4: the analysis that is still to come, next to the last one.
         'next_scan_label': fmt.next_scan_label(settings.scan_time, _locale(), local_now),
         'dry_run': settings.dry_run,
+        # #232: a settings file that cannot be read is the defaults in use.
+        'settings_file_unreadable': settings.settings_file_unreadable,
         # The daily time the schedule promises, in the same local clock.
         'scan_time': settings.scan_time,
         'plural': fmt.plural,

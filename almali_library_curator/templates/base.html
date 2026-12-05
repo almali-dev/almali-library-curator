@@ -96,6 +96,12 @@
         </div>
       </header>
       <main id="main-content" tabindex="-1">
+        {# #232: the settings file could not be read, so the defaults are in
+           use and a save refuses to replace it. Persistent, on every screen,
+           and before the flashes so it is read first. #}
+        {% if settings_file_unreadable|default(false) %}
+          <div class="settings-banner" role="alert">{{ icon('warning') }}<p>{{ t('settings.file_unreadable') }}</p></div>
+        {% endif %}
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
             {# S1 (#147): the outcome sits in a sticky region at the top of the
