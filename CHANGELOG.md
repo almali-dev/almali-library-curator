@@ -11,15 +11,6 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ### Fixed
 
-- A whole-movie removal on the Radarr route covers every version of the
-  movie (#234): the sharing guard and the per-file "proved gone" check once
-  looked at the movie's own file only, while `delete_movie(deleteFiles=true)`
-  removes all of them. A version another library's row still points at now
-  refuses the removal (`shared_file`) before anything is sent, and a version
-  file that survives is never reported as deleted (`files_present`). The
-  preview lists and sizes every version file too. A movie with a single
-  version is unchanged.
-
 ### Tests
 
 - A test pins that an unknown stored kill-switch value (for example `bogus`)

@@ -449,7 +449,9 @@ umask. Back the whole directory up.
 
 Most options are edited in **Settings**. Any of them can be overridden per run
 with an `ALC_`-prefixed environment variable, which wins over the file and is
-never written back to it. The language of the interface and of the removal
+never written back to it. **Settings** shows such an option disabled and names
+the variable that sets it; saving the page leaves its stored value untouched.
+The language of the interface and of the removal
 reasons is chosen in **Settings** (**Language**) among the supported locales,
 and `ALC_LOCALE` wins over that saved choice like every other variable below.
 

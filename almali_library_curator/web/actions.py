@@ -2,7 +2,7 @@
 import json
 import logging
 import os
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 import re
 import tempfile
@@ -13,7 +13,7 @@ from flask import abort, current_app, flash, g, jsonify, redirect, render_templa
 
 from almali_library_curator import library_scope, secret_store
 from almali_library_curator.config import (
-    PLEX_TOKEN_STORED, SERVICE_KEY_FIELDS, save_settings, update_settings_file,
+    PLEX_TOKEN_STORED, SERVICE_KEY_FIELDS, update_settings_file,
 )
 from almali_library_curator.detection.models import Candidate, Category, Unit
 from almali_library_curator.i18n import translate
@@ -43,7 +43,7 @@ from almali_library_curator.web.models import (
 )
 from almali_library_curator.web.resources import get_db, get_settings
 from almali_library_curator.web.views import (
-    SERVICE_BRANDS, connections_view, go_live_view, now, plex_form_view, plex_signin_view,
+    EDITABLE_SETTINGS, SERVICE_BRANDS, connections_view, go_live_view, now, plex_form_view, plex_signin_view,
     service_forms_view, settings_view,
 )
 
@@ -949,7 +949,18 @@ def register_actions(bp):
         if errors:
             return None, render_template('web/settings.html', model=settings_view(
                 conn, current, errors=errors), submitted=request.form, danger=None), 400
-        return settings, None, None
+        # #231: an ALC_* variable wins over the form, so a posted value for a
+        # setting it manages changes nothing, not even the go-live guard.
+        managed = {name: getattr(current, name) for name in current.env_managed_fields}
+        return replace(settings, **managed), None, None
+
+    def _store_settings(settings, current):
+        """#231: write the settings the form edits, except those the
+        environment manages, so no ALC_* value is ever written back."""
+        changes = {name: getattr(settings, name) for name in EDITABLE_SETTINGS
+                   if name not in current.env_managed_fields}
+        changes['thresholds'] = asdict(settings.thresholds)
+        return update_settings_file(settings.config_dir, changes)
 
     def _go_live_response(settings, current):
         """The confirmation panel when this save would arm the deletions (#64).
@@ -980,9 +991,10 @@ def register_actions(bp):
             return guard
         if wizard == 'libraries':
             # The first-run wizard continues with its next step.
-            return _perform(lambda: save_settings(settings), 'web.flash.settings_saved',
+            return _perform(lambda: _store_settings(settings, current), 'web.flash.settings_saved',
                             'web.setup', step='connections')
-        return _perform(lambda: save_settings(settings), 'web.flash.settings_saved', 'web.settings')
+        return _perform(lambda: _store_settings(settings, current), 'web.flash.settings_saved',
+                        'web.settings')
 
     @bp.post('/settings/dry-run/confirm')
     def confirm_dry_run():
@@ -995,8 +1007,9 @@ def register_actions(bp):
         settings, refused, status = _validated_settings()
         if refused is not None:
             return refused, status
+        current = get_settings()
         flashed = 'web.flash.settings_saved' if settings.dry_run else 'web.flash.dry_run_off'
-        return _perform(lambda: save_settings(settings), flashed, 'web.settings')
+        return _perform(lambda: _store_settings(settings, current), flashed, 'web.settings')
 
     @bp.post('/settings/kill-switch')
     def kill_switch():

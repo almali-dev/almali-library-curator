@@ -485,6 +485,7 @@
   "connections.plex.token_stored": "Hi ha un token desat ({mask}). Deixa el camp buit per conservar-lo només si l'esquema, l'amfitrió i el port de l'adreça no canvien.",
   "connections.plex.save": "Prova i desa",
   "connections.plex.forget": "Oblida el token de Plex",
+  "settings.env_managed": "La fixa la variable d'entorn {name}, així que no es pot canviar aquí.",
   "connections.plex.env_managed": "Plex el gestionen les variables d'entorn ALC_PLEX_BASE_URL i ALC_PLEX_TOKEN, així que no es pot canviar aquí.",
   "connections.plex.token_unreadable": "No s'ha pogut llegir el token de Plex desat. Torna a introduir el token.",
   "connections.plex.signin.action": "Inicia la sessió amb Plex",
