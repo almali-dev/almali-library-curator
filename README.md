@@ -466,10 +466,14 @@ the variable that sets it; saving the page leaves its stored value untouched.
 The language of the interface and of the removal
 reasons is chosen in **Settings** (**Language**) among the supported locales,
 and `ALC_LOCALE` wins over that saved choice like every other variable below.
+A value the app cannot parse, or one outside the range the table gives (grace
+days 3–60, minimum rating 0–10), stops the start instead of being silently
+clamped: a typo can never widen or narrow what deletion touches.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ALC_CONFIG_DIR` | `/config` | Where settings, secrets and the database live. |
+| `ALC_DATABASE_PATH` | `almali-library-curator.db` inside `ALC_CONFIG_DIR` | The SQLite database file, when it should live somewhere else. |
 | `ALC_AUTH_USER`, `ALC_AUTH_PASSWORD` | none | The owner login (required; see [Login](#login)). |
 | `ALC_AUTH_PASSWORD_FILE`, `ALC_AUTH_PASSWORD_HASH` | none | Alternative password sources: an owner-only file, or a Werkzeug hash, so the clear text never enters the environment (see [Login](#login)). |
 | `ALC_SECURE_COOKIES` | `false` | Add `Secure` to the session cookie behind HTTPS. |
@@ -478,7 +482,7 @@ and `ALC_LOCALE` wins over that saved choice like every other variable below.
 | `ALC_LOCALE` | `en` | Interface and reason language: `en`, `ca` or `es` (also chosen in **Settings**; a set variable wins, an empty one leaves the Settings choice). |
 | `ALC_GRACE_DAYS` | `14` | Days an item stays in "Leaving soon" (3–60). |
 | `ALC_COLLECTION_NAME` | `Leaving soon` | Name of the Plex collection. |
-| `ALC_MINIMUM_RATING` | `8.0` | Items rated at or above this are protected. |
+| `ALC_MINIMUM_RATING` | `8.0` | Items rated at or above this are protected (0–10). |
 | `ALC_RATING_SOURCE` | `critic` | Which rating the card shows and the rating protection reads: `critic` (Plex critic rating, then TMDB), `audience` (Plex audience rating, then critic, then TMDB) or `highest` (the highest of critic, audience and TMDB). |
 | `ALC_SCAN_TIME` | `06:00` | Daily scan time, local `HH:MM`. |
 | `ALC_SCHEDULER_ENABLED` | `true` | Turn the daily scan off (scans on demand still work). |
@@ -486,6 +490,8 @@ and `ALC_LOCALE` wins over that saved choice like every other variable below.
 | `ALC_CURATED_LIBRARIES` | all | Comma-separated Plex library keys to curate. |
 | `ALC_EXCLUDED_USERS` | none | Comma-separated Plex users whose plays do not count. |
 | `ALC_PLEX_BASE_URL`, `ALC_PLEX_TOKEN` | none | Plex address and token (otherwise set in the app). |
+| `ALC_PLEX_TIMEOUT_SECONDS` | `15.0` | Seconds a Plex request may take; the connection probe and the poster fetches never wait longer than this. |
+| `ALC_PLEX_PAGE_SIZE` | `200` | Items the scan asks Plex for per page. |
 | `ALC_PLEX_RATE_LIMIT_PER_SECOND` | `20.0` | Requests per second sent to the Plex server. The default suits a server on the local network; lower it if the server struggles. |
 | `ALC_PLEX_PATH_MAP` | none | Comma-separated `plex-path=local-path` pairs when Plex sees media under other paths. |
 | `ALC_SONARR_BASE_URL`, `ALC_SONARR_API_KEY` | none | Optional Sonarr connection (otherwise set in the app). |
@@ -493,6 +499,7 @@ and `ALC_LOCALE` wins over that saved choice like every other variable below.
 | `ALC_SONARR_DELETES`, `ALC_RADARR_DELETES` | `true` | Let a configured Sonarr or Radarr delete its own items. |
 | `ALC_TAUTULLI_BASE_URL`, `ALC_TAUTULLI_API_KEY` | none | Optional Tautulli connection (otherwise set in the app). |
 | `ALC_TMDB_API_TOKEN` | none | Optional TMDB token (otherwise set in the app). |
+| `ALC_TMDB_BASE_URL` | `https://api.themoviedb.org` | TMDB address, for a proxy or a mirror. |
 | `ALC_MEDIA_ROOT` | `/media` | Where the media is mounted (read-only). |
 | `ALC_UNRAID_ROOT` | none | Unraid `/mnt` mount, to report which disk holds each item. |
 | `ALC_LOG_LEVEL` | `INFO` | Log level. |
