@@ -234,6 +234,40 @@ def _rows_for_paths(conn, sql: str, paths: list[str], extra: tuple) -> list:
     return rows
 
 
+def movie_scope_files(conn, media_item_id: int) -> list[str]:
+    """Every file a whole-movie removal takes with it (#234).
+
+    A movie removal goes through ``delete_movie(delete_files=True)``, which
+    removes every version of the movie, so the sharing guard (#136) and the
+    per-file "proved gone" check must see every stored version too. A movie
+    Plex holds more than one version of therefore widens the scope from its
+    own row to every ``media_versions`` path; a version whose file the store
+    does not know cannot be checked, so the removal refuses
+    (``files_unknown``) instead of vouching for a file it never saw. A movie
+    with one version (or none) keeps exactly the scope it always had, and an
+    item Plex no longer has stays an empty scope.
+    """
+    row = conn.execute(
+        "SELECT file_path FROM media_items WHERE id = ? AND plex_present = 1",
+        (media_item_id,),
+    ).fetchone()
+    if row is None or not row["file_path"]:
+        return []
+    files = {row["file_path"]}
+    versions = [
+        version["file_path"] for version in conn.execute(
+            "SELECT file_path FROM media_versions WHERE media_item_id = ?"
+            " ORDER BY position",
+            (media_item_id,),
+        )
+    ]
+    if len(versions) > 1:
+        if not all(versions):
+            raise VerificationError("files_unknown")
+        files.update(versions)
+    return sorted(files)
+
+
 def scope_files(conn, *, media_item_id: int, unit: Unit, seasons, rating_key: str) -> list[str]:
     """The container paths exactly the request's scope consists of.
 
@@ -243,10 +277,8 @@ def scope_files(conn, *, media_item_id: int, unit: Unit, seasons, rating_key: st
     """
     require_known_unit(unit)
     if unit is Unit.MOVIE:
-        rows = conn.execute(
-            "SELECT file_path FROM media_items WHERE id = ? AND plex_present = 1", (media_item_id,)
-        )
-        files = {row["file_path"] for row in rows if row["file_path"]}
+        # #234: the whole movie, every version its removal takes.
+        files = set(movie_scope_files(conn, media_item_id))
     else:
         rows = conn.execute(
             "SELECT file_path, season_number FROM episodes WHERE series_rating_key = ? AND plex_present = 1",
