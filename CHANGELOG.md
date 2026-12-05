@@ -9,6 +9,13 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- The confirmation pages for removing one version and for forgetting a
+  service key show the item title or the service name in the page heading
+  and the browser tab title, instead of a raw `{title}` / `{service}`
+  placeholder (#204).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed
