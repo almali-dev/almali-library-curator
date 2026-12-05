@@ -135,8 +135,10 @@ def add_scan_row(db, media_item_id, thumb=THUMB):
 
 
 def poster_files(config_dir):
+    """The cached images; a #212 missing-image marker is not an image."""
     directory = Path(config_dir) / "posters"
-    return sorted(directory.iterdir()) if directory.is_dir() else []
+    return sorted(path for path in directory.iterdir()
+                  if path.suffix != ".none") if directory.is_dir() else []
 
 
 def closed_port_url():
@@ -145,11 +147,12 @@ def closed_port_url():
         return f"http://127.0.0.1:{sock.getsockname()[1]}"
 
 
-def assert_placeholder(response):
-    """S5: the neutral image, never cached, never a broken image."""
+def assert_placeholder(response, cache_control="no-store"):
+    """S5: the neutral image, never a broken image; never cached, except the
+    few minutes a thumb Plex has no image for may stay (#212)."""
     assert response.status_code == 200
     assert response.headers["Content-Type"].startswith("image/svg+xml")
-    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Cache-Control"] == cache_control
     assert b"<svg" in response.data
 
 
@@ -439,14 +442,19 @@ def test_an_answer_that_is_not_a_small_image_serves_the_placeholder(
 
     response = client.get(f"/poster/{identifier}")
 
-    assert_placeholder(response)
+    assert_placeholder(response, posters_module.NO_IMAGE_CACHE_CONTROL)  # #212
     assert poster_files(posters.config["SETTINGS"].config_dir) == []
     # Both attempts happened: the transcoder, then the raw thumb.
     assert [request["path"] for request in plex.requests] == [TRANSCODER, THUMB]
 
-    # Neither answer is an outage, so nothing cools down.
+    # #212: the same card is not asked again for an hour, and neither answer
+    # is an outage, so another poster still asks Plex at once.
     client.get(f"/poster/{identifier}")
-    assert [request["path"] for request in plex.requests] == [TRANSCODER, THUMB] * 2
+    assert [request["path"] for request in plex.requests] == [TRANSCODER, THUMB]
+    other = add_item(db, plex_rating_key="12", thumb=OTHER_THUMB, title="Heat")
+    plex.serve(OTHER_THUMB)
+    assert client.get(f"/poster/{other}").status_code == 200
+    assert plex.requests[2]["path"] == TRANSCODER
 
 
 def test_a_redirect_from_plex_is_not_followed(client, db, posters, plex):
@@ -456,13 +464,18 @@ def test_a_redirect_from_plex_is_not_followed(client, db, posters, plex):
 
     response = client.get(f"/poster/{identifier}")
 
-    assert_placeholder(response)
+    assert_placeholder(response, posters_module.NO_IMAGE_CACHE_CONTROL)  # #212
     assert poster_files(posters.config["SETTINGS"].config_dir) == []
     assert [request["path"] for request in plex.requests] == [TRANSCODER, THUMB]
 
-    # A refused redirect opens no cooldown either.
+    # #212: the same card is not asked again for an hour; a refused redirect
+    # opens no cooldown either, so another poster still asks Plex at once.
     client.get(f"/poster/{identifier}")
-    assert [request["path"] for request in plex.requests] == [TRANSCODER, THUMB] * 2
+    assert [request["path"] for request in plex.requests] == [TRANSCODER, THUMB]
+    other = add_item(db, plex_rating_key="12", thumb=OTHER_THUMB, title="Heat")
+    plex.serve(OTHER_THUMB)
+    assert client.get(f"/poster/{other}").status_code == 200
+    assert plex.requests[2]["path"] == TRANSCODER
 
 
 def test_without_plex_configured_the_placeholder_is_served(settings, owner_client_class,

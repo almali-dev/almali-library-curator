@@ -64,6 +64,28 @@ _monotonic = time.monotonic
 _cooldown_until = 0.0
 _cooldown_lock = threading.Lock()
 
+# S12 (#212): a thumb Plex answered with no image (a 404, a refused redirect,
+# an oversized or non-image body) is remembered on disk for an hour, next to
+# the images, so its card stops asking Plex on every view. The placeholder it
+# gets may stay in the browser for five minutes. The wall clock is read
+# through :data:`_wallclock` so a test moves it instead of sleeping.
+NO_IMAGE_TTL_SECONDS = 3600.0
+NO_IMAGE_CACHE_CONTROL = "private, max-age=300"
+NO_IMAGE_SUFFIX = ".none"
+_wallclock = time.time
+
+# S13 (#213): one Plex client per process for every poster, so its session
+# (and connection pool) and its throttle are shared by the request threads,
+# and one fetch in flight per poster: a concurrent miss waits for it.
+_client = None
+_client_settings: tuple | None = None
+_client_lock = threading.Lock()
+_inflight: dict[str, threading.Event] = {}
+_inflight_lock = threading.Lock()
+
+# S9 (#209): a half-written temporary file older than this is debris.
+STALE_TEMPORARY_SECONDS = 86400.0
+
 
 def reset_cooldown() -> None:
     """Forget any cooldown in force (a test starts from a calm process)."""
@@ -99,15 +121,42 @@ def poster_response(media_item_id: int) -> Response:
         # S5: the disk cache outlives the cooldown, so a poster already read
         # is still served while Plex is down.
         return _image_response(*cached)
+    if _remembered_missing(directory, key):
+        # S12: Plex had no image for this thumb a moment ago.
+        return _placeholder(NO_IMAGE_CACHE_CONTROL)
     if _cooling_down():
         # S5 fail fast (L5): Plex failed a minute ago; do not wait on it again.
         logger.debug("poster_cooldown", extra={"media_item_id": media_item_id})
         return _placeholder()
-    image = _fetch(media_item_id, thumb, settings)
-    if image is None:
+    with _inflight_lock:
+        pending = _inflight.get(key)
+        if pending is None:
+            pending = _inflight[key] = threading.Event()
+            owner = True
+        else:
+            owner = False
+    if not owner:
+        # S13: another thread is fetching this poster; wait for it (bounded by
+        # the two attempts it may make), then answer from what it left.
+        pending.wait(2 * POSTER_TIMEOUT_SECONDS + 1)
+        cached = _read_cache(directory, key)
+        if cached is not None:
+            return _image_response(*cached)
+        if _remembered_missing(directory, key):
+            return _placeholder(NO_IMAGE_CACHE_CONTROL)
         return _placeholder()
-    _write_cache(directory, key, *image)
-    return _image_response(*image)
+    try:
+        image = _fetch(media_item_id, thumb, settings)
+        if image is None:
+            if _remembered_missing(directory, key):
+                return _placeholder(NO_IMAGE_CACHE_CONTROL)
+            return _placeholder()
+        _write_cache(directory, key, *image)
+        return _image_response(*image)
+    finally:
+        with _inflight_lock:
+            _inflight.pop(key, None)
+        pending.set()
 
 
 def stored_thumb(conn, media_item_id: int) -> str | None:
@@ -194,7 +243,7 @@ def _fetch(media_item_id: int, thumb: str, settings) -> tuple[bytes, str] | None
     if not (settings.plex_base_url and settings.plex_token):
         _warn(media_item_id, "plex_not_configured")
         return None
-    client = PlexClient.from_settings(settings)
+    client = _shared_client(settings)
     # S5 fail fast (L5): one attempt per path, and at most five seconds each.
     timeout = min(POSTER_TIMEOUT_SECONDS, settings.plex_timeout_seconds)
     reason = "no_image"
@@ -217,7 +266,76 @@ def _fetch(media_item_id: int, thumb: str, settings) -> tuple[bytes, str] | None
             return body, content_type
         reason = "not_an_image"
     _warn(media_item_id, reason)
+    # S12: Plex is up but has no image for this thumb; remember it a while.
+    _remember_missing(_directory(settings.config_dir), cache_key(thumb))
     return None
+
+
+def reset_client() -> None:
+    """Forget the shared poster client (a test starts from a fresh process)."""
+    global _client, _client_settings
+    with _client_lock:
+        _client, _client_settings = None, None
+
+
+def _shared_client(settings):
+    """S13: the process's poster client, rebuilt only when Plex settings change."""
+    global _client, _client_settings
+    wanted = (settings.plex_base_url, settings.plex_token, settings.plex_timeout_seconds,
+              settings.plex_rate_limit_per_second, str(settings.config_dir))
+    with _client_lock:
+        if _client is None or _client_settings != wanted:
+            _client, _client_settings = PlexClient.from_settings(settings), wanted
+        return _client
+
+
+def _remember_missing(directory: Path, key: str) -> None:
+    """S12: a marker that says until when this thumb has no image."""
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"{key}{NO_IMAGE_SUFFIX}").write_text(
+            repr(_wallclock() + NO_IMAGE_TTL_SECONDS), encoding="ascii")
+    except OSError:
+        logger.warning("poster_cache_unwritable")
+
+
+def _remembered_missing(directory: Path, key: str) -> bool:
+    """S12: True while the marker of this thumb is still valid."""
+    try:
+        until = float((directory / f"{key}{NO_IMAGE_SUFFIX}").read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return False
+    return _wallclock() < until
+
+
+def prune_cache(conn, config_dir) -> int:
+    """S9 (#209): remove what no stored thumb names any more; return the count.
+
+    A poster file or a missing-image marker is kept only while a thumb the
+    store holds still maps to its key: new artwork in Plex is a new thumb, so
+    the old file is dropped after the next scan. Expired markers and stale
+    half-written temporary files go too.
+    """
+    directory = _directory(config_dir)
+    if not directory.is_dir():
+        return 0
+    keys = {cache_key(thumb) for (thumb,) in conn.execute(
+        "SELECT thumb FROM media_items WHERE thumb IS NOT NULL"
+        " UNION SELECT thumb FROM scan_rows WHERE thumb IS NOT NULL")
+        if is_poster_thumb(thumb)}
+    removed = 0
+    now = _wallclock()
+    for path in directory.iterdir():
+        if path.name.startswith(".poster."):
+            stale = now - path.stat().st_mtime > STALE_TEMPORARY_SECONDS
+        elif path.suffix == NO_IMAGE_SUFFIX:
+            stale = path.stem not in keys or not _remembered_missing(directory, path.stem)
+        else:
+            stale = path.stem not in keys
+        if stale:
+            path.unlink(missing_ok=True)
+            removed += 1
+    return removed
 
 
 def _warn(media_item_id: int, reason: str) -> None:
@@ -234,9 +352,12 @@ def _image_response(body: bytes, content_type: str) -> Response:
     return response
 
 
-def _placeholder() -> Response:
-    """S5: the neutral image, and nothing a cache may keep."""
+def _placeholder(cache_control: str = "no-store") -> Response:
+    """S5: the neutral image, and nothing a cache may keep.
+
+    S12: a thumb Plex has no image for may be kept a few minutes instead.
+    """
     response = current_app.send_static_file(PLACEHOLDER_ASSET)
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = cache_control
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response

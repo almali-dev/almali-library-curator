@@ -225,6 +225,9 @@ class ScanRunner:
                     results[name] = {"status": "failed", "error": diagnostic}
                     logger.warning("scan_step_failed", extra={"step": name, "error": diagnostic})
             detection = results.get("detection", {}).get("counts") or {}
+            # S9 (#209): after the sync stored this scan's thumbs, the poster
+            # files no thumb names any more are dropped. Never fatal.
+            self._prune_posters(live, settings)
             return self._record(ScanReport(
                 "failed" if errors else "finished", trigger,
                 "dry_run" if settings.dry_run else "live", started,
@@ -237,6 +240,18 @@ class ScanRunner:
                 self._keep_fact_cache(preview)
                 preview.close()
             live.close()
+
+    def _prune_posters(self, conn: sqlite3.Connection, settings: Settings) -> None:
+        """S9 (#209): bound the poster cache; a failure only logs a warning."""
+        try:
+            from almali_library_curator.web import posters
+
+            removed = posters.prune_cache(conn, settings.config_dir)
+        except Exception as error:  # noqa: BLE001 - the scan never fails on it
+            logger.warning("poster_cache_prune_failed", extra={"error": type(error).__name__})
+            return
+        if removed:
+            logger.info("poster_cache_pruned", extra={"removed": removed})
 
     def _keep_fact_cache(self, preview: sqlite3.Connection) -> None:
         """Carry the TMDB answers a dry run fetched into the live database (#74).

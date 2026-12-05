@@ -95,6 +95,9 @@ class PlexClient:
         self._sleep = sleep
         self._clock = clock
         self._next_allowed_at = 0.0
+        # #213: the poster client is shared by the request threads, so the
+        # throttle's one shared fact is read and written under a lock.
+        self._throttle_lock = threading.Lock()
 
     def __repr__(self) -> str:
         return f"PlexClient(base_url={self.base_url!r}, token=***)"
@@ -153,12 +156,13 @@ class PlexClient:
     def _throttle(self) -> None:
         if self.rate_limit_per_second <= 0:
             return
-        now = self._clock()
-        wait = self._next_allowed_at - now
-        if wait > 0:
-            self._sleep(wait)
+        with self._throttle_lock:
             now = self._clock()
-        self._next_allowed_at = now + (1.0 / self.rate_limit_per_second)
+            wait = self._next_allowed_at - now
+            if wait > 0:
+                self._sleep(wait)
+                now = self._clock()
+            self._next_allowed_at = now + (1.0 / self.rate_limit_per_second)
 
     def _backoff(self, attempt: int) -> None:
         if self.backoff_seconds > 0:

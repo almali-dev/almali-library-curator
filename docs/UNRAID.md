@@ -18,7 +18,7 @@ until real deletion is turned on in **Settings**.
 
 | Container path | Host default | Mode | Why |
 | --- | --- | --- | --- |
-| `/config` | `/mnt/user/appdata/almali-library-curator` | rw | Settings, database, secrets, backups and the poster cache (`posters/`, safe to delete; it fills again); logs go to `docker logs` |
+| `/config` | `/mnt/user/appdata/almali-library-curator` | rw | Settings, database, secrets, backups and the poster cache (`posters/`, safe to delete; it fills again, and each scan drops the images no item uses any more); logs go to `docker logs` |
 | `/media` | The media share | ro | File sizes and hardlink counts; the app never writes media |
 | `/unraid/mnt` | `/mnt` | ro, optional | Which array disk or pool holds each file |
 
