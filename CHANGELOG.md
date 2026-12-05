@@ -109,6 +109,14 @@ While pre-1.0, every completed task bumps the minor version (see the
   read in one statement for the page instead of one each, on every tab
   (#210, part).
 
+### Changed
+
+- Only the Tabler CSS the app uses is shipped: `tabler.min.css` is 49 kB
+  instead of 548 kB, cut by PurgeCSS from the app's templates, scripts and
+  Python (`static/vendor/tabler/1.0.0-beta20/TRIMMED.md` has the command).
+  Every screen draws pixel for pixel as with the full file at 320, 390 and
+  1280 px (#218).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed

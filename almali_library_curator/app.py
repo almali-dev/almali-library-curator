@@ -92,7 +92,7 @@ MAX_CONTENT_LENGTH = 1024 * 1024
 # dependency — and the compressed bytes are cached until the file changes.
 STATIC_VERSION_PARAM = "v"
 STATIC_MAX_AGE = 365 * 24 * 60 * 60
-# 548 kB of CSS compresses well; below a couple of kilobytes the framing costs
+# The CSS compresses well (Tabler is trimmed to ~49 kB, #218); below a couple of kilobytes the framing costs
 # more than it saves.
 MIN_COMPRESS_BYTES = 1024
 GZIP_COMPRESS_LEVEL = 6
