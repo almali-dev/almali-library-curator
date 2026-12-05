@@ -9,6 +9,32 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- The Tautulli history import no longer builds the whole play history in
+  memory (#236). The client hands each page to the import while the next one
+  is still being read, and that page's plays wait in a connection-local temp
+  table, so a server with millions of plays costs one page instead of
+  hundreds of megabytes inside the process that also serves the UI. The
+  whole history is still read on every import (#112). The main database is
+  only written once, at the end, when the finished spool is copied into
+  `play_events` in one short transaction: neither a slow download nor a
+  big import holds its write lock, so edits saved meanwhile still land. The
+  import stays all-or-nothing — a page that fails half way through drops the
+  spool and leaves the main database as it was, with the plays of earlier
+  imports untouched.
+- Detection's `PlayEvent` is a slotted dataclass, so a loaded play no longer
+  carries an attribute dictionary no code reads (#236).
+
+### Tests
+
+- Tests pin that the Tautulli client delivers every page to its consumer
+  before the next page is requested, that the import spools each page as it
+  arrives and writes `play_events` only once at the end, that another
+  connection can write to the main database while pages are still being
+  downloaded, and that a failure on a later page stores nothing of that
+  import while the plays of an earlier import stay (#236).
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to

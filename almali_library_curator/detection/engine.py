@@ -79,9 +79,15 @@ class Protector(Protocol):
     def protect(self, candidates: Sequence[Candidate]) -> ProtectionOutcome: ...
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PlayEvent:
-    """One synced play event on an attributed episode or movie."""
+    """One synced play event on an attributed episode or movie.
+
+    Slotted (#236): detection loads every stored play as one of these, so a
+    per-instance attribute dictionary would be millions of them on a large
+    server. The layout is fixed; equality, hashing and the watched rule are
+    the same as any other frozen dataclass.
+    """
 
     user_id: int
     user_name: str

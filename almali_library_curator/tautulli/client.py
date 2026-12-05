@@ -181,11 +181,19 @@ class TautulliClient:
         self,
         user_id: int | str | None = None,
         after: str | None = None,
-    ) -> list[TautulliHistoryEntry]:
+        on_page: Callable[[list[TautulliHistoryEntry]], None] | None = None,
+    ) -> list[TautulliHistoryEntry] | None:
         """The play history, optionally for one user and from a date.
 
         Tautulli pages get_history with start/length; every page is read.
         ``after`` is Tautulli's own date filter (YYYY-MM-DD).
+
+        With ``on_page`` every page that carries plays is handed to the
+        consumer while the next one is still being read and nothing is kept,
+        so a history of millions of plays never becomes one list in memory
+        (#236); without it the whole history is returned as the list it
+        always was. The pages already delivered are not taken back when a
+        later one fails: the consumer owns them.
         """
         params: dict[str, str] = {"length": str(self.page_size)}
         if user_id is not None:
@@ -193,7 +201,7 @@ class TautulliClient:
         if after is not None:
             params["after"] = str(after)
 
-        entries: list[TautulliHistoryEntry] = []
+        entries: list[TautulliHistoryEntry] | None = [] if on_page is None else None
         start = 0
         while True:
             page_params = dict(params)
@@ -204,10 +212,17 @@ class TautulliClient:
             rows = data.get("data") or []
             if not isinstance(rows, list):
                 raise TautulliError("Tautulli returned an unexpected history body")
-            entries.extend(TautulliHistoryEntry.model_validate(row) for row in rows)
+            if not rows:
+                break
+            page = [TautulliHistoryEntry.model_validate(row) for row in rows]
+            if on_page is None:
+                assert entries is not None
+                entries.extend(page)
+            else:
+                on_page(page)
             total = data.get("recordsFiltered", data.get("recordsTotal"))
             start += len(rows)
-            if not rows or (total is not None and start >= int(total)):
+            if total is not None and start >= int(total):
                 break
         return entries
 
