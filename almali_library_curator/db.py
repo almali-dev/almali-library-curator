@@ -11,7 +11,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 
 # Full reports are bounded; lightweight run metadata remains available to the
 # scheduler. The newest successful display survives even a long failure streak.
@@ -609,6 +609,18 @@ MIGRATIONS: tuple[str, ...] = (
     """
     CREATE INDEX idx_removal_events_outcome
         ON removal_events(outcome, occurred_at, freed_bytes);
+    """,
+    # 025 — #216: the rating and score sorts of the Library lists, one
+    # expression index each, spelled exactly as their ORDER BY, so a page
+    # walks the index instead of sorting every filtered row. Additive: no row
+    # is touched and every order keeps its exact result. The age and
+    # unplayed orders read ``media_items`` and are left as they are.
+    """
+    CREATE INDEX idx_scan_rows_rating
+        ON scan_rows(kind, rating IS NULL, rating, title, media_item_id);
+    CREATE INDEX idx_scan_rows_score
+        ON scan_rows(kind, COALESCE(imdb_rating, tmdb_rating) IS NULL,
+                     COALESCE(imdb_rating, tmdb_rating) DESC, title, media_item_id);
     """,
 )
 
