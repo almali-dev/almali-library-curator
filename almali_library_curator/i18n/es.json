@@ -453,6 +453,8 @@
   "web.flash.not_candidate": "Ya no coincide con ninguna categoría. No se ha cambiado nada.",
   "web.flash.not_curated": "Su biblioteca no está gestionada, por eso no se puede marcar. No se ha cambiado nada.",
   "web.flash.action_failed": "No se ha podido completar la acción. Revisa las conexiones y vuelve a intentarlo.",
+  "web.flash.row_action_unknown": "La aplicación no ha confirmado la acción. Se ha recargado la página para mostrar el estado actual.",
+  "row_action.outcome": "{title}: {message}",
   "web.flash.scan_started": "Análisis iniciado.",
   "web.flash.scan_running": "Ya hay un análisis en curso.",
   "web.flash.settings_saved": "Configuración guardada.",

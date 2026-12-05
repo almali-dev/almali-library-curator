@@ -114,6 +114,13 @@
            row-actions.js with the same markup as a server flash. #}
         <template data-flash-template="success"><div class="flash-message" role="status">{{ icon('check') }}<span></span><button class="flash-dismiss" type="button" data-dismiss-flash aria-label="{{ t('flash.dismiss') }}">&times;</button></div></template>
         <template data-flash-template="error"><div class="flash-message" role="alert">{{ icon('warning') }}<span></span><button class="flash-dismiss" type="button" data-dismiss-flash aria-label="{{ t('flash.dismiss') }}">&times;</button></div></template>
+        {# #202: the outcome of a background row action is spoken from these
+           persistent region, separately from the visible notice (an error notice
+           keeps role="alert"); the texts
+           the script needs come translated with them. #}
+        <div class="visually-hidden" data-row-announcer="polite" aria-live="polite" aria-atomic="true"
+             data-outcome-format="{{ t('row_action.outcome') }}" data-working="{{ t('action.working') }}"
+             data-unknown="{{ t('web.flash.row_action_unknown') }}"></div>
         {% block content %}{% endblock %}
       </main>
       <footer class="page-footer">

@@ -9,6 +9,26 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- Background row actions keep the keyboard place (#201): the focus moves to
+  the nearest row of the same list that has a button (or its title), a
+  cancelled row is no longer taken for the next row, so the Leaving soon
+  empty state appears, and after a refused action the focus returns to the
+  pressed button.
+- Background row action outcomes (#202): the outcome of the last row of a
+  page is shown again after the reload that draws the empty list; a success
+  is spoken once from a persistent polite region and names the item
+  ("Heat: Kept forever. …"); the pressed button says "Working…" while the
+  request runs; and the form is posted the ordinary way only when the request
+  never reached the server: any other unexpected answer reloads the page with
+  "The app did not confirm the action…" instead of sending it twice.
+- Every count on the Library page follows a background row move (#203): the
+  pager total and status, the category, type and library filter counts and
+  the summary cards are refreshed from the server's own page.
+- A row the page scrolls to keeps clear of the sticky message bar, and a
+  finished scan waits for a running row action before it reloads (#205).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed
