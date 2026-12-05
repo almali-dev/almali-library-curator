@@ -191,3 +191,32 @@ def test_an_upgraded_v13_database_shows_its_latest_scan_immediately(
     html = client.get('/').get_data(as_text=True)
     assert titles(html) == ['Item 001', 'Item 002']
 
+
+
+PAGER_HREF = re.compile(r'rel="(?:next|prev)" href="([^"]+)"')
+
+
+@pytest.mark.parametrize('query', [
+    'per_page=1&_scheme=javascript&x=%0Aalert(1)//',
+    'per_page=1&_external=1&_scheme=http',
+    'per_page=1&_anchor=top&_method=POST',
+    'per_page=1&endpoint=web.settings',
+    'per_page=1&unknown=1',
+])
+def test_pager_links_carry_only_the_library_keys(app, conn, client, query):
+    """#207: unknown, underscore and endpoint keys never reach the pager links."""
+    publish(conn, [candidate_row(index) for index in range(3)])
+
+    response = client.get('/?tab=candidates&sort=size&lang=ca&' + query)
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    hrefs = [href.replace('&amp;', '&') for href in PAGER_HREF.findall(html)]
+    assert hrefs, html[-2000:]
+    for href in hrefs:
+        assert href.startswith('/?'), href
+        keys = {pair.split('=', 1)[0] for pair in href[2:].split('&')}
+        assert keys <= {'tab', 'category', 'sort', 'type', 'library', 'reverse',
+                        'per_page', 'lang', 'page'}, href
+        assert 'lang=ca' in href and 'per_page=1' in href and 'sort=size' in href
+        assert 'javascript' not in href and '#' not in href

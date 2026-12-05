@@ -9,6 +9,14 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Security
+
+- The Library pager links carry only the known Library query keys (tab,
+  category, sort, type, library, reverse, per page, language). Before, a
+  crafted link could pass Flask's own `_scheme`, `_external`, `_anchor`,
+  `_method` or `endpoint` keys into the links, turning them into
+  `javascript:` links held back only by the CSP, or into a 500 page (#207).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed
