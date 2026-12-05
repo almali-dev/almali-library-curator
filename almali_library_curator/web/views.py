@@ -548,13 +548,31 @@ def _leaving_scope(item, request, episodes) -> dict:
             'episode_count': sum(per_season[number][0] for number in wanted)}
 
 
-def _leaving_item(conn, request, clock, locale, *, item, episodes):
+def _version_facts_of(conn, requests) -> dict[tuple, tuple[str | None, int]]:
+    """#210: the label and size of every version request's version, in one read."""
+    wanted = {request.media_item_id for request in requests
+              if request is not None and request.unit == Unit.VERSION}
+    found: dict[tuple, tuple[str | None, int]] = {}
+    for chunk in _chunks(sorted(wanted)):
+        marks = ', '.join('?' for _ in chunk)
+        for row in conn.execute(
+                'SELECT media_item_id, plex_media_id, file_path, resolution, video_codec,'
+                f' size_bytes FROM media_versions WHERE media_item_id IN ({marks})', chunk):
+            label = ' · '.join(part for part in (row['resolution'], row['video_codec']) if part)
+            found[(row['media_item_id'], row['plex_media_id'], row['file_path'])] = (
+                label or None, row['size_bytes'] or 0)
+    return found
+
+
+def _leaving_item(conn, request, clock, locale, *, item, episodes, versions=None):
     title = (item['title'] or '') if item else ''
     if request.unit == Unit.SEASONS:
         title += ' ' + text.season_runs(list(request.seasons))
     if request.unit == Unit.VERSION:
         # #133: the one version this request removes, its label and size.
-        label, size = version_facts(conn, request)
+        label, size = (versions.get((request.media_item_id, request.version_media_id,
+                                     request.version_file_path), (None, 0))
+                       if versions is not None else version_facts(conn, request))
         title = ' · '.join(part for part in (title, label) if part)
         disk = item['disk'] if item else None
         file_count = 1 if item and item['plex_present'] else 0
@@ -695,10 +713,15 @@ def _decoded_requests(engine, rows):
 
 
 def _leaving_items(conn, rows, requests, clock, locale, episodes):
-    """The rows of the screen, built without a query of their own (S1)."""
+    """The rows of the screen, built without a query of their own (S1).
+
+    #210: the versions of every version request are read once for the page.
+    """
+    versions = _version_facts_of(conn, requests)
     return tuple(
         _unreadable(row) if request is None
-        else _leaving_item(conn, request, clock, locale, item=row, episodes=episodes)
+        else _leaving_item(conn, request, clock, locale, item=row, episodes=episodes,
+                           versions=versions)
         for row, request in zip(rows, requests))
 
 
@@ -1346,6 +1369,22 @@ def settings_view(conn, settings, *, errors=None) -> SettingsView:
                         errors or {})
 
 
+def _leaving_page(leaving: LeavingView, page, per_page) -> LeavingView:
+    """#210: one page of the open items, 50 by default, like Candidates.
+
+    The counts (the tab, the type and library buttons) were taken over every
+    open item before; a page past the end answers the last one.
+    """
+    size = _page_size(per_page)
+    total = len(leaving.items)
+    pages = max(1, -(-total // size))
+    number = min(max(1, int(page or 1)), pages)
+    start = (number - 1) * size
+    return replace(leaving, items=leaving.items[start:start + size], page=number,
+                   pages=pages, per_page=size, total=total, has_next=number < pages,
+                   has_previous=number > 1)
+
+
 def _leaving_by_type(leaving: LeavingView, type_, library=None) -> LeavingView:
     """The open removals of one type (#176) and one library (#183), with the
     count of every type within the library and of every library within the type.
@@ -1411,8 +1450,10 @@ def library_view(conn, settings, *, tab='candidates', category=None, clock=now,
                                 sort=sort, cancelled=tab == 'leaving_soon', reverse=reverse)
     # The summary counts every open removal; the list shows the chosen type.
     summary = _summary(conn, settings, totals, leaving, facts.run, scope=scope)
+    leaving = _leaving_by_type(leaving, type_, library)
+    leaving = _leaving_page(leaving, page if tab == 'leaving_soon' else 1, per_page)
     return LibraryView(summary, candidates, protected,
-                       _leaving_by_type(leaving, type_, library),
+                       leaving,
                        sources_view(conn, settings), tab, redownload_warnings(settings),
                        dry_run=settings.dry_run, kill_switch=kill_switch_enabled(conn))
 

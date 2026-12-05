@@ -101,6 +101,14 @@ While pre-1.0, every completed task bumps the minor version (see the
   already knows (the unfiltered total, the filtered total) are no longer
   counted again for the category and library buttons (#211).
 
+### Changed
+
+- Leaving soon is paged like Candidates: 50 open removals a page, with the
+  same pager, while the tab, the type and library buttons and the summary
+  still count every open removal. The versions of every version request are
+  read in one statement for the page instead of one each, on every tab
+  (#210, part).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed

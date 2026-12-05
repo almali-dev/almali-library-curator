@@ -52,7 +52,7 @@
 
   {% set tabs = [
       dict(id='candidates', href=url_for('web.library', tab='candidates', lang=locale, **query_args(sort_args(sort, candidate_sorts), type_args(type_filter), library_args(library_filter), reverse_args(reverse))), label_key='nav.candidates', count=model.candidates.total),
-      dict(id='leaving_soon', href=url_for('web.library', tab='leaving_soon', lang=locale, **query_args(sort_args(sort, leaving_sorts), type_args(type_filter), library_args(library_filter), reverse_args(reverse))), label_key='nav.leaving_soon', count=model.leaving_soon.items|length),
+      dict(id='leaving_soon', href=url_for('web.library', tab='leaving_soon', lang=locale, **query_args(sort_args(sort, leaving_sorts), type_args(type_filter), library_args(library_filter), reverse_args(reverse))), label_key='nav.leaving_soon', count=model.leaving_soon.total),
       dict(id='protected', href=url_for('web.library', tab='protected', lang=locale, **query_args(sort_args(sort, candidate_sorts), type_args(type_filter), library_args(library_filter), reverse_args(reverse))), label_key='nav.protected', count=model.protected.total)] %}
   {{ tab_bar(tabs, model.tab) }}
   </div>
@@ -212,6 +212,8 @@
     {% else %}
       {{ empty_state('empty.leaving_soon', 'clock') }}
     {% endfor %}
+    {# #210: Leaving soon is paged like Candidates. #}
+    {{ pager(model.leaving_soon, library_page_url) }}
     {% if model.leaving_soon.cancelled %}
       <h2 class="section-title">{{ t('leaving.cancelled_title') }}</h2>
       {% for item in model.leaving_soon.cancelled %}
