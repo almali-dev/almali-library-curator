@@ -119,3 +119,20 @@ def test_a_widened_database_mode_is_restricted_again(tmp_path):
     db_module.connect(path).close()
 
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+
+
+def test_a_prepared_database_switched_off_wal_is_prepared_again(tmp_path, monkeypatch):
+    """Review finding: WAL is re-checked, not assumed, on a prepared file."""
+    path = tmp_path / 'curator.db'
+    db_module.connect(path).close()
+    other = db_module.sqlite3.connect(path)
+    other.execute('PRAGMA journal_mode = DELETE')
+    other.close()
+    chmods = count_calls(monkeypatch, db_module, '_private_database_files')
+
+    conn = db_module.connect(path)
+
+    assert conn.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+    assert conn.execute('PRAGMA synchronous').fetchone()[0] == 1
+    assert len(chmods) == 1
+    conn.close()

@@ -756,10 +756,15 @@ def connect(database_path: str | Path) -> sqlite3.Connection:
         conn.close()
         raise _newer_schema_error(current)
     if prepared:
-        # WAL is a property of the file, set when it was prepared.
-        conn.execute("PRAGMA synchronous = " + SYNCHRONOUS)
-        conn.execute(f"PRAGMA cache_size = -{CACHE_SIZE_KIB}")
-        return conn
+        # WAL is a property of the file, set when it was prepared; a cheap
+        # read-back confirms nothing switched it off since, else the file is
+        # prepared again below.
+        if str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal":
+            conn.execute("PRAGMA synchronous = " + SYNCHRONOUS)
+            conn.execute(f"PRAGMA cache_size = -{CACHE_SIZE_KIB}")
+            return conn
+        with _prepared_lock:
+            _prepared_files.discard(identity)
     try:
         conn.execute("PRAGMA journal_mode = WAL")
     except sqlite3.OperationalError:
