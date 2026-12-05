@@ -9,6 +9,14 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- A Candidates page reads the marked rows once per request and excludes
+  them with one lookup, instead of re-checking every row against the open
+  removal requests in each of its eight statements, and the counts the page
+  already knows (the unfiltered total, the filtered total) are no longer
+  counted again for the category and library buttons (#211).
+
 ## [0.63.0] - 2026-12-05
 
 ### Changed

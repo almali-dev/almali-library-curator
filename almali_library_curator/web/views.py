@@ -342,16 +342,35 @@ def _fill_tmdb_urls(conn, rows) -> None:
 
 def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
                settings=None, facts=None, sort=None, scope=None, type_=None,
-               reverse=False, library=None) -> ItemsView:
-    """One page of one kind of scan row, counted and ordered in SQL."""
+               reverse=False, library=None, totals=None) -> ItemsView:
+    """One page of one kind of scan row, counted and ordered in SQL.
+
+    #211: ``totals`` (the page's unfiltered count per kind) and the page's
+    own filtered total answer every count they equal, so the same COUNT is
+    never run twice for one page.
+    """
     facts = facts if facts is not None else _Page(conn, settings)
     scope = scope if scope is not None else scan_rows.Scope(conn, settings)
     size = _page_size(per_page)
     chosen = scan_rows.active_sort(sort)
     chosen_type = scan_rows.active_type(type_)
     chosen_library = library if library and library != 'all' else 'all'
-    total = scan_rows.count_rows(conn, kind, category=category, settings=settings,
-                                 scope=scope, type_=chosen_type, library=chosen_library)[0]
+    by_category = bool(category) and category != 'all'
+    by_type = chosen_type != scan_rows.DEFAULT_TYPE
+    by_library = chosen_library != 'all'
+    unfiltered = totals.get(kind, (0, 0))[0] if totals is not None else None
+    if unfiltered is not None and not (by_category or by_type or by_library):
+        total = unfiltered
+    else:
+        total = scan_rows.count_rows(conn, kind, category=category, settings=settings,
+                                     scope=scope, type_=chosen_type,
+                                     library=chosen_library)[0]
+    # The 'all' of the category buttons drops only the category filter, and
+    # the 'all' of the library buttons only the library filter.
+    category_total = (total if not by_category
+                      else unfiltered if not (by_type or by_library) else None)
+    library_total = (total if not by_library
+                     else unfiltered if not (by_category or by_type) else None)
     pages = max(1, -(-total // size))
     # A page past the end answers the last one, as History does.
     number = min(max(1, int(page or 1)), pages)
@@ -373,7 +392,8 @@ def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
                   for item in items)
     return ItemsView(items, scan_rows.category_counts(conn, kind, settings=settings,
                                                       scope=scope, type_=chosen_type,
-                                                      library=chosen_library),
+                                                      library=chosen_library,
+                                                      total=category_total),
                      _would(facts.run), facts.run, number, size, pages, total,
                      number < pages, number > 1, chosen, chosen_type,
                      scan_rows.type_counts(conn, kind, category=category,
@@ -382,7 +402,7 @@ def _page_view(conn, kind, *, category=None, page=1, per_page=LIBRARY_PAGE_SIZE,
                      reverse, chosen_library,
                      scan_rows.library_counts(conn, kind, category=category,
                                               type_=chosen_type, settings=settings,
-                                              scope=scope))
+                                              scope=scope, total=library_total))
 
 
 def _tab_view(kind, totals, facts, per_page, *, conn=None, scope=None,
@@ -1347,11 +1367,12 @@ def library_view(conn, settings, *, tab='candidates', category=None, clock=now,
     if tab == 'candidates':
         candidates = _page_view(conn, 'candidate', category=category, page=page,
                                 per_page=per_page, settings=settings, facts=facts, sort=sort,
-                                scope=scope, type_=type_, reverse=reverse, library=library)
+                                scope=scope, type_=type_, reverse=reverse, library=library,
+                                totals=totals)
     if tab == 'protected':
         protected = _page_view(conn, 'protected', page=page, per_page=per_page,
                                settings=settings, facts=facts, sort=sort, scope=scope,
-                               type_=type_, reverse=reverse, library=library)
+                               type_=type_, reverse=reverse, library=library, totals=totals)
     candidates = candidates or _tab_view('candidate', totals, facts, per_page,
                                          conn=conn, scope=scope, type_=type_, library=library)
     protected = protected or _tab_view('protected', totals, facts, per_page,

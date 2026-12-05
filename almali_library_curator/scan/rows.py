@@ -106,6 +106,7 @@ class Scope:
         self._conn = conn
         self._settings = settings
         self._resolved: tuple[str, tuple] | None = None
+        self._marked: str | None = None
 
     def predicate(self, prefix: str = '') -> tuple[str, tuple]:
         """The scope as a SQL predicate, its column qualified by ``prefix``."""
@@ -113,6 +114,18 @@ class Scope:
             self._resolved = _scope_template(self._conn, self._settings)
         sql, params = self._resolved
         return sql.replace(_PREFIX, prefix), params
+
+    def marked(self) -> str:
+        """#211: the ids of the marked candidate rows, read once per request.
+
+        A JSON array, so every statement of the page excludes them with one
+        uncorrelated lookup instead of re-checking each row against the open
+        removal requests.
+        """
+        if self._marked is None:
+            self._marked = json.dumps([int(row[0]) for row in self._conn.execute(
+                f"SELECT r.id FROM scan_rows r WHERE r.kind = 'candidate' AND {_MARKED}")])
+        return self._marked
 
 
 def active_sort(sort: str | None) -> str:
@@ -224,15 +237,26 @@ def _library_filter(library) -> tuple[str, tuple]:
             ' JOIN libraries l ON l.id = mi.library_id WHERE l.plex_key = ?)', (library,))
 
 
-def _filters(category, type_, kind: str, library=None) -> tuple[str, tuple]:
+def _not_marked(scope: Scope | None) -> tuple[str, tuple]:
+    """#195: a marked candidate is listed in Leaving soon, not here.
+
+    #211: with a request's :class:`Scope`, the marked ids are read once and
+    excluded by an uncorrelated lookup.
+    """
+    if scope is None:
+        return f'NOT {_MARKED}', ()
+    return 'r.id NOT IN (SELECT value FROM json_each(?))', (scope.marked(),)
+
+
+def _filters(category, type_, kind: str, library=None,
+             scope: Scope | None = None) -> tuple[str, tuple]:
     """The category, the type (#176) and the library (#183) filters, combined."""
     by_category, category_params = _category_filter(category, kind)
     by_type, type_params = _type_filter(type_)
     by_library, library_params = _library_filter(library)
-    # #195: a marked candidate is listed in Leaving soon, not here.
-    marked = f' AND NOT {_MARKED}' if kind == 'candidate' else ''
-    return (f'{by_category} AND {by_type} AND {by_library}{marked}',
-            (*category_params, *type_params, *library_params))
+    marked, marked_params = _not_marked(scope) if kind == 'candidate' else ('1 = 1', ())
+    return (f'{by_category} AND {by_type} AND {by_library} AND {marked}',
+            (*category_params, *type_params, *library_params, *marked_params))
 
 
 def page_rows(conn, kind: str, *, category=None, limit: int = 50, offset: int = 0,
@@ -242,7 +266,7 @@ def page_rows(conn, kind: str, *, category=None, limit: int = 50, offset: int = 
     """One page of the rows of ``kind``, filtered and ordered in SQL."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _filters(category, type_, kind, library)
+    filtered, filter_params = _filters(category, type_, kind, library, scope)
     chosen = active_sort(sort)
     order = (_REVERSED_SQL_ORDERS if reverse else _SQL_ORDERS)[chosen]
     join = (' LEFT JOIN media_items media ON media.id = r.media_item_id'
@@ -301,7 +325,7 @@ def count_rows(conn, kind: str, *, category=None, settings=None,
     """How many rows of ``kind`` match, and how many bytes they take."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _filters(category, type_, kind, library)
+    filtered, filter_params = _filters(category, type_, kind, library, scope)
     row = conn.execute(
         'SELECT COUNT(*), COALESCE(SUM(r.size_bytes), 0) FROM scan_rows r'
         f' WHERE r.kind = ? AND {predicate} AND {filtered}',
@@ -311,7 +335,7 @@ def count_rows(conn, kind: str, *, category=None, settings=None,
 
 def category_counts(conn, kind: str, *, settings=None,
                     scope: Scope | None = None, type_: str | None = None,
-                    library: str | None = None) -> dict[str, int]:
+                    library: str | None = None, total: int | None = None) -> dict[str, int]:
     """The counts of the category filters, of one kind, counted in SQL.
 
     #176/#183: within the chosen type and library, so each count says what
@@ -319,14 +343,15 @@ def category_counts(conn, kind: str, *, settings=None,
     """
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _filters(None, type_, kind, library)
+    filtered, filter_params = _filters(None, type_, kind, library, scope)
     found = {row[0]: int(row[1]) for row in conn.execute(
         'SELECT c.category, COUNT(*) FROM scan_row_categories c'
         ' JOIN scan_rows r ON r.id = c.scan_row_id'
         f' WHERE c.kind = ? AND {predicate} AND {filtered} GROUP BY c.category',
         [kind, *params, *filter_params])}
-    total = count_rows(conn, kind, settings=settings, scope=scope, type_=type_,
-                       library=library)[0]
+    if total is None:  # #211: the caller may already know it
+        total = count_rows(conn, kind, settings=settings, scope=scope, type_=type_,
+                           library=library)[0]
     return {'all': total, **{category.value: found.get(category.value, 0)
                              for category in Category}}
 
@@ -337,7 +362,7 @@ def type_counts(conn, kind: str, *, category=None, settings=None,
     library (#183)."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _filters(category, None, kind, library)
+    filtered, filter_params = _filters(category, None, kind, library, scope)
     found = {row[0]: int(row[1]) for row in conn.execute(
         'SELECT r.unit, COUNT(*) FROM scan_rows r'
         f' WHERE r.kind = ? AND {predicate} AND {filtered} GROUP BY r.unit',
@@ -348,20 +373,23 @@ def type_counts(conn, kind: str, *, category=None, settings=None,
 
 
 def library_counts(conn, kind: str, *, category=None, type_: str | None = None,
-                   settings=None, scope: Scope | None = None) -> dict[str, int]:
+                   settings=None, scope: Scope | None = None,
+                   total: int | None = None) -> dict[str, int]:
     """The counts of the library filters (#183), by Plex key, within the
     chosen category and type."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
-    filtered, filter_params = _filters(category, type_, kind)
+    filtered, filter_params = _filters(category, type_, kind, None, scope)
     found = {str(row[0]): int(row[1]) for row in conn.execute(
         'SELECT l.plex_key, COUNT(*) FROM scan_rows r'
         ' JOIN media_items mi ON mi.id = r.media_item_id'
         ' JOIN libraries l ON l.id = mi.library_id'
         f' WHERE r.kind = ? AND {predicate} AND {filtered} GROUP BY l.plex_key',
         [kind, *params, *filter_params])}
-    return {'all': count_rows(conn, kind, category=category, settings=settings, scope=scope,
-                              type_=type_)[0], **found}
+    if total is None:  # #211: the caller may already know it
+        total = count_rows(conn, kind, category=category, settings=settings, scope=scope,
+                           type_=type_)[0]
+    return {'all': total, **found}
 
 
 def library_titles(conn, media_item_ids) -> dict[int, str]:
@@ -400,10 +428,11 @@ def totals(conn, *, settings=None,
     """Count and bytes of every kind in scope, in one query."""
     scope = scope if scope is not None else Scope(conn, settings)
     predicate, params = scope.predicate(prefix='r.')
+    marked, marked_params = _not_marked(scope)
     return {row[0]: (int(row[1]), int(row[2])) for row in conn.execute(
         'SELECT r.kind, COUNT(*), COALESCE(SUM(r.size_bytes), 0) FROM scan_rows r'
-        f" WHERE {predicate} AND NOT (r.kind = 'candidate' AND {_MARKED})"
-        ' GROUP BY r.kind', params)}
+        f" WHERE {predicate} AND (r.kind != 'candidate' OR {marked})"
+        ' GROUP BY r.kind', [*params, *marked_params])}
 
 
 def move_kept_row(conn, media_item_id: int, unit: str, seasons, *, kept: bool,
