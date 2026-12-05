@@ -442,6 +442,33 @@ def test_an_unreadable_settings_file_is_reported_as_an_os_error(tmp_path, caplog
     assert loaded.grace_days == 14
 
 
+def test_a_settings_file_that_is_not_utf8_is_reported_like_invalid_json(tmp_path, caplog):
+    # A file whose bytes are not UTF-8 used to raise an unlogged
+    # UnicodeDecodeError at boot, which stopped the app instead of saying what
+    # was wrong: it is a damaged file like invalid JSON, and it is kept.
+    import logging
+
+    from almali_library_curator.config import SettingsFileUnreadable, update_settings_file
+
+    path = tmp_path / "settings.json"
+    original = b"\xff\xfe{"
+    path.write_bytes(original)
+    caplog.set_level(logging.INFO)
+
+    loaded = load_settings(tmp_path, env={})
+
+    assert loaded.settings_file_unreadable is True
+    assert loaded.dry_run is True and loaded.protected_libraries == ()
+    reported = [record for record in caplog.records
+                if record.getMessage() == "settings_file_unreadable"]
+    assert reported and reported[0].reason == "invalid_encoding"
+    assert reported[0].path == str(path)
+    assert path.read_bytes() == original
+    with pytest.raises(SettingsFileUnreadable):
+        update_settings_file(tmp_path, {"grace_days": 30})
+    assert path.read_bytes() == original
+
+
 def test_a_readable_settings_file_is_not_flagged(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"grace_days": 21}))
 
@@ -530,6 +557,37 @@ def test_a_valid_settings_file_loads_and_saves_exactly_as_before(tmp_path, caplo
     save_settings(replace(loaded, grace_days=30))
 
     assert load_runtime_settings(tmp_path) == replace(loaded, grace_days=30)
+
+
+def test_a_wrong_typed_protection_value_names_the_key_and_keeps_the_default(tmp_path):
+    # A protection value of the wrong type falls back to its default, which
+    # widens what deletion may touch: the keys are named at runtime so every
+    # screen can say so, and the file keeps the value the owner must repair.
+    from dataclasses import replace
+
+    from almali_library_curator.config import RUNTIME_FIELDS, save_settings
+
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({
+        "protected_libraries": "Movies",
+        "curated_libraries": 3,
+        "excluded_users": "Guest",
+        "grace_days": "many",
+    }))
+
+    loaded = load_settings(tmp_path, env={})
+
+    assert loaded.protected_libraries == ()
+    assert loaded.curated_libraries == () and loaded.excluded_users == ()
+    assert loaded.grace_days == 14
+    assert set(loaded.settings_invalid_keys) == {
+        "protected_libraries", "curated_libraries", "excluded_users", "grace_days"}
+    assert "settings_invalid_keys" in RUNTIME_FIELDS
+    # Never written: the stored value stays until a save replaces it.
+    save_settings(replace(loaded, protected_libraries=("Movies",)))
+    saved = json.loads(path.read_text())
+    assert "settings_invalid_keys" not in saved
+    assert load_settings(tmp_path, env={}).settings_invalid_keys == ()
 
 
 def test_a_save_while_the_settings_file_is_corrupt_is_refused(tmp_path):

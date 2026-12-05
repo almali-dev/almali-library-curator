@@ -47,7 +47,7 @@ SECRET_FIELDS = frozenset(
 # from or written to the settings file.
 RUNTIME_FIELDS = frozenset(
     {"plex_token_status", "plex_env_managed", "stored_secrets", "unreadable_secrets",
-     "env_managed_services", "settings_file_unreadable"}
+     "env_managed_services", "settings_file_unreadable", "settings_invalid_keys"}
 )
 
 # S20: the optional services whose keys are entered in the app, with their
@@ -147,6 +147,11 @@ class Settings:
     # #232: the settings file exists but cannot be read. The defaults are in
     # use, every screen says so, and no write replaces the damaged bytes.
     settings_file_unreadable: bool = False
+    # #232: the stored keys whose value had the wrong type, so its default is
+    # in use. A default can widen what deletion may touch (no protected
+    # library, every library curated, no excluded user), so every screen names
+    # them. Runtime only: the file keeps the value the owner must repair.
+    settings_invalid_keys: tuple[str, ...] = ()
     media_root: str = "/media"
     unraid_root: str = ""
     thresholds: Thresholds = field(default_factory=Thresholds)
@@ -174,7 +179,8 @@ class Settings:
         object.__setattr__(self, "protected_libraries", tuple(self.protected_libraries))
         object.__setattr__(self, "curated_libraries", tuple(self.curated_libraries))
         object.__setattr__(self, "excluded_users", tuple(self.excluded_users))
-        for name in ("stored_secrets", "unreadable_secrets", "env_managed_services"):
+        for name in ("stored_secrets", "unreadable_secrets", "env_managed_services",
+                     "settings_invalid_keys"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
         object.__setattr__(self, "plex_path_map", _parse_path_map(self.plex_path_map))
 
@@ -276,6 +282,10 @@ def _read_settings_file_with_reason(path: Path) -> tuple[dict[str, Any], str | N
         return {}, None
     try:
         content = json.loads(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError:
+        # Bytes that are not UTF-8 are a damaged file too: the same defaults,
+        # the same banner and the same refusal to overwrite it.
+        return {}, "invalid_encoding"
     except OSError:
         return {}, "os_error"
     except json.JSONDecodeError:
@@ -479,7 +489,13 @@ def load_settings(
     #232: a settings file that cannot be read never stops the app. It is
     logged once as ``settings_file_unreadable``, the defaults apply and
     ``settings_file_unreadable`` is ``True`` so every screen says so; the
-    damaged bytes stay and a save refuses to replace them.
+    damaged bytes stay and a save refuses to replace them. Bytes that are not
+    UTF-8 count as damaged like invalid JSON.
+
+    #232: a stored value of the wrong type falls back to its default and is
+    named in ``settings_invalid_keys``, so the screens can say which defaults
+    widened what deletion may touch. That alone never refuses a save, because
+    the Settings form is how the owner repairs it.
 
     The Plex token resolves as ``ALC_PLEX_TOKEN`` > the encrypted store >
     empty. An unreadable store never raises: the token is empty and
@@ -505,6 +521,9 @@ def load_settings(
         for name in (field_.name for field_ in fields(Settings))
         if name not in {"config_dir", "database_path"} | SECRET_FIELDS | RUNTIME_FIELDS
     }
+    # #232: the stored keys that fell back to their default, so every screen
+    # can name them; never written back to the file.
+    invalid_keys: list[str] = []
     for name, value in saved.items():
         if name == "thresholds" or name not in stored:
             continue
@@ -516,6 +535,7 @@ def load_settings(
         ok, coerced = _coerced_stored_value(stored[name], value)
         if not ok:
             _report_invalid_value(settings_path, name)
+            invalid_keys.append(name)
             continue
         try:
             # The per-field validators of ``__post_init__`` decide the rest. A
@@ -524,6 +544,7 @@ def load_settings(
             replace(base, **{name: coerced})
         except TypeError:
             _report_invalid_value(settings_path, name)
+            invalid_keys.append(name)
             continue
         stored[name] = coerced
 
@@ -538,8 +559,10 @@ def load_settings(
                 threshold_values[name] = value
             else:
                 _report_invalid_value(settings_path, f"thresholds.{name}")
+                invalid_keys.append(f"thresholds.{name}")
     elif raw_thresholds is not None:
         _report_invalid_value(settings_path, "thresholds")
+        invalid_keys.append("thresholds")
     stored["thresholds"] = threshold_values
 
     # Validate overrides before creating the defaults file, so a refused
@@ -564,6 +587,10 @@ def load_settings(
     # #232: the defaults are in use and every screen says so; the damaged file
     # is left alone and a save refuses instead of replacing it.
     resolved["settings_file_unreadable"] = unreadable_reason is not None
+    # #232: a value of the wrong type fell back to its default, which can widen
+    # what deletion may touch; the screens name the keys until a save repairs
+    # them. A save is never refused for this (it is the repair path).
+    resolved["settings_invalid_keys"] = tuple(invalid_keys)
     resolved["env_managed_services"] = tuple(
         service for service, names in SERVICE_ENVIRONMENT_FIELDS.items()
         if any(name in overrides for name in names)

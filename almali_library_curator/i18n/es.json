@@ -323,6 +323,7 @@
   "settings.grace_days": "Periodo de gracia (días, 3–60)",
   "settings.collection_name": "Nombre de la colección",
   "settings.file_unreadable": "No se ha podido leer el archivo de configuración, así que se usan los valores predeterminados. No se sobrescribe nada: repara o elimina settings.json de la carpeta de configuración y reinicia.",
+  "settings.invalid_keys": "Algunas opciones guardadas tienen un tipo incorrecto, así que se usan sus valores predeterminados: {keys}. Guardar el formulario de configuración las repara.",
   "settings.dry_run": "Simulación",
   "settings.dry_run_off.title": "Desactivar la simulación",
   "settings.dry_run_off.message": "Las eliminaciones pasan a ser reales: los elementos pendientes de eliminación se eliminan en su fecha si el interruptor de emergencia no lo detiene. No se guarda nada hasta que lo confirmes.",

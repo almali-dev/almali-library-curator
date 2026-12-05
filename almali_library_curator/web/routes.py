@@ -88,6 +88,17 @@ def _locale_switch_path():
     return '/' + section if section in GET_SECTIONS else '/'
 
 
+def _invalid_keys_text(keys):
+    """#232: the stored keys whose default is in use, named in this language.
+
+    The sentence lives in the catalogs and the keys are data, so the template
+    carries no copy.
+    """
+    if not keys:
+        return ''
+    return translate('settings.invalid_keys', _locale()).replace('{keys}', ', '.join(keys))
+
+
 @bp.context_processor
 def _shell():
     # Error pages use the bare app layout: a refused request (CSRF) must not
@@ -109,6 +120,10 @@ def _shell():
         'dry_run': settings.dry_run,
         # #232: a settings file that cannot be read is the defaults in use.
         'settings_file_unreadable': settings.settings_file_unreadable,
+        # #232: which stored values fell back to their default, and the
+        # sentence that names them. Both are runtime facts, never written.
+        'settings_invalid_keys': settings.settings_invalid_keys,
+        'settings_invalid_keys_text': _invalid_keys_text(settings.settings_invalid_keys),
         # The daily time the schedule promises, in the same local clock.
         'scan_time': settings.scan_time,
         'plural': fmt.plural,

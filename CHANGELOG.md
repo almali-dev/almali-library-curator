@@ -14,10 +14,13 @@ While pre-1.0, every completed task bumps the minor version (see the
 - A `settings.json` that cannot be read no longer becomes the defaults without
   a trace: the app logs `settings_file_unreadable`, shows a persistent banner
   and refuses to save over the damaged file, so the corrupt bytes stay until
-  they are repaired or removed. A stored value of the wrong type falls back to
-  its default with a `settings_value_invalid` warning instead of a later
-  `TypeError`, every save keeps the previous content as `settings.json.bak`,
-  and the write now calls `fsync` on the file and on its directory (#232).
+  they are repaired or removed. Bytes that are not UTF-8 count as damaged too,
+  instead of stopping the boot with an unlogged error. A stored value of the
+  wrong type falls back to its default with a `settings_value_invalid` warning
+  and the banner names the affected keys, because such a default can widen
+  what deletion may touch; saving the Settings form repairs them. Every save
+  keeps the previous content as `settings.json.bak`, and the write now calls
+  `fsync` on the file and on its directory (#232).
 
 ## [0.65.0] - 2026-12-05
 

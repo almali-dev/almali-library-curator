@@ -323,6 +323,7 @@
   "settings.grace_days": "Període de gràcia (dies, 3–60)",
   "settings.collection_name": "Nom de la col·lecció",
   "settings.file_unreadable": "No s'ha pogut llegir el fitxer de configuració, així que s'utilitzen els valors per defecte. No se sobreescriu res: repara o elimina settings.json de la carpeta de configuració i reinicia.",
+  "settings.invalid_keys": "Algunes opcions desades tenen un tipus incorrecte, així que s'utilitzen els seus valors per defecte: {keys}. Desar el formulari de configuració les repara.",
   "settings.dry_run": "Simulació",
   "settings.dry_run_off.title": "Desactivar la simulació",
   "settings.dry_run_off.message": "Les eliminacions passen a ser reals: els elements pendents d'eliminació s'eliminen a la seva data si l'interruptor d'emergència no ho atura. No es desa res fins que ho confirmis.",

@@ -323,6 +323,7 @@
   "settings.grace_days": "Grace period (days, 3–60)",
   "settings.collection_name": "Collection name",
   "settings.file_unreadable": "The settings file could not be read, so the defaults are in use. Nothing is overwritten: repair or remove settings.json in the configuration folder and restart.",
+  "settings.invalid_keys": "Some stored settings have the wrong type, so their defaults are in use: {keys}. Saving the Settings form repairs them.",
   "settings.dry_run": "Dry run",
   "settings.dry_run_off.title": "Turning dry run off",
   "settings.dry_run_off.message": "Deletions become real: the items waiting for removal are deleted on their date unless the kill switch stops it. Nothing is stored until you confirm.",

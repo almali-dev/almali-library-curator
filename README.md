@@ -450,12 +450,14 @@ umask. Back the whole directory up.
 Every save syncs the new `settings.json` to disk before it replaces the old
 one, and keeps the previous content as `settings.json.bak` (also mode 0600) as
 the last good copy. If `settings.json` cannot be read (damaged JSON, JSON that
-is not an object, or a file the app cannot open), the app still starts with
-the defaults, logs `settings_file_unreadable` and shows a banner on every
-screen, and it refuses to save until the file is repaired or removed: a
-stored value of the wrong type falls back to its default with a
-`settings_value_invalid` warning, and the damaged file is never rewritten from
-the defaults.
+is not an object, bytes that are not UTF-8, or a file the app cannot open), the
+app still starts with the defaults, logs `settings_file_unreadable` and shows a
+banner on every screen, and it refuses to save until the file is repaired or
+removed, so the damaged bytes are never rewritten from the defaults. A stored
+value of the wrong type also falls back to its default with a
+`settings_value_invalid` warning, and because that default can widen what
+deletion may touch, the banner names the affected keys until a save from
+**Settings** replaces them with valid values.
 
 Most options are edited in **Settings**. Any of them can be overridden per run
 with an `ALC_`-prefixed environment variable, which wins over the file and is
