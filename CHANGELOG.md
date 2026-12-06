@@ -203,6 +203,17 @@ hash entry under Changed before upgrading a small host.
   token), leaves the mark, the scan and the removal untouched, and the
   promotion is retried at the next scan; the collection then simply stays in
   the library. The spec and README say so.
+### Changed
+
+- "Keep forever" on any part of a series now protects the whole series
+  (owner's decision, AUD-009): keeping a series or any of its seasons keeps
+  every unit of that series out of Candidates, refuses
+  marking any of them and cancels an open removal of any of them at the final
+  re-check, exactly as a kept unit already did. Existing keeps keep working
+  with the wider meaning and need no migration; a keep on a movie still covers
+  the movie. Once anything on a series is kept, the Protected screen says the
+  whole series is protected, and undoing the keep removes the protection of
+  the whole series. No version bump.
 
 ## [0.66.0] - 2026-12-05
 

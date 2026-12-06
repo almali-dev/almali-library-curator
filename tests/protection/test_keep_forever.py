@@ -1,4 +1,4 @@
-"""Kept forever: the row-scoped, persisted protection (S4)."""
+"""Kept forever: the persisted protection (S4, whole series since AUD-009)."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def test_keep_forever_is_idempotent(conn):
     assert rows == 1
 
 
-def test_a_kept_forever_seasons_row_protects_exactly_those_seasons(conn):
+def test_a_kept_forever_seasons_row_protects_the_whole_series(conn):
     series, seasons_2_3, season_2 = series_scenario(conn)
     engine = ProtectionEngine(conn, settings=default_settings())
 
@@ -62,29 +62,30 @@ def test_a_kept_forever_seasons_row_protects_exactly_those_seasons(conn):
 
     assert engine.protection_for(seasons_2_3) is not None
     assert engine.protection_for(seasons_2_3).kind is ProtectionKind.KEEP_FOREVER
-    # Not other seasons of the same series...
-    assert engine.protection_for(season_2) is None
-    # ...and not the series as a whole.
-    assert engine.protection_for(series) is None
+    # AUD-009: a keep on any part of the series keeps the whole series.
+    assert engine.protection_for(season_2).kind is ProtectionKind.KEEP_FOREVER
+    assert engine.protection_for(series).kind is ProtectionKind.KEEP_FOREVER
 
 
-def test_a_kept_forever_series_row_does_not_protect_its_seasons(conn):
-    series, seasons_2_3, _ = series_scenario(conn)
+def test_a_kept_forever_series_row_protects_its_seasons(conn):
+    series, seasons_2_3, season_2 = series_scenario(conn)
     engine = ProtectionEngine(conn, settings=default_settings())
 
     engine.keep_forever(series)
 
     assert engine.protection_for(series).kind is ProtectionKind.KEEP_FOREVER
-    assert engine.protection_for(seasons_2_3) is None
+    assert engine.protection_for(seasons_2_3).kind is ProtectionKind.KEEP_FOREVER
+    assert engine.protection_for(season_2).kind is ProtectionKind.KEEP_FOREVER
 
 
-def test_undo_keep_forever_removes_only_that_scope(conn):
-    _, seasons_2_3, season_2 = series_scenario(conn)
+def test_undo_keep_forever_removes_the_whole_series_protection(conn):
+    series, seasons_2_3, season_2 = series_scenario(conn)
     engine = ProtectionEngine(conn, settings=default_settings())
 
     engine.keep_forever(seasons_2_3)
     engine.keep_forever(season_2)
     engine.undo_keep_forever(seasons_2_3)
 
-    assert engine.protection_for(seasons_2_3) is None
-    assert engine.protection_for(season_2).kind is ProtectionKind.KEEP_FOREVER
+    # One keep protects the whole series, so undoing it protects nothing.
+    for candidate in (series, seasons_2_3, season_2):
+        assert engine.protection_for(candidate) is None, candidate.title

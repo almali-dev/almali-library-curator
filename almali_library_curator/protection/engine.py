@@ -8,6 +8,10 @@ precedence is library, then rating, then kept forever.
 The engine only filters and records protections. It never creates,
 marks or otherwise advances a removal, so removing a protection can only
 make items candidates again.
+
+One rule answers what a stored "Keep forever" covers (AUD-009): a keep on
+any part of a series keeps the whole series. Every guard and every screen
+asks that rule, so none of them can disagree.
 """
 
 from __future__ import annotations
@@ -25,18 +29,19 @@ from almali_library_curator.protection.models import (
     Protection,
     ProtectionKind,
     ProtectionOutcome,
+    is_series_unit,
 )
 
 logger = logging.getLogger(__name__)
 
 
 def keep_forever_detail(unit: Unit, seasons: Sequence[int]) -> str:
-    """The stored scope of a kept-forever row: its unit and exact seasons.
+    """The stored scope of a kept-forever row: the unit that was pressed.
 
     A seasons row stores ``seasons:2,3`` (sorted, deduplicated); a series
-    or movie row stores its bare unit. The scope is what a kept-forever
-    protection applies to: the same media item, the same unit and the
-    same set of seasons — never the whole series, never other seasons.
+    or movie row stores its bare unit. The scope records what the owner
+    kept; it no longer narrows what the protection covers, because a keep
+    on any part of a series protects the whole series (AUD-009).
     """
     if unit is Unit.SEASONS:
         numbers = ",".join(str(number) for number in sorted(set(seasons)))
@@ -75,6 +80,126 @@ def _chunks(values: list[int]):
         yield values[start:start + _CHUNK]
 
 
+def keep_forever_details(
+    conn: sqlite3.Connection, media_item_ids: Sequence[int]
+) -> dict[int, tuple[str, ...]]:
+    """The stored "Keep forever" scopes of those items, read once."""
+    grouped: dict[int, list[str]] = {}
+    for chunk in _chunks(sorted({int(identifier) for identifier in media_item_ids})):
+        marks = ", ".join("?" for _ in chunk)
+        for row in conn.execute(
+            "SELECT media_item_id, detail FROM protections"
+            f" WHERE kind = ? AND media_item_id IN ({marks}) ORDER BY id",
+            (ProtectionKind.KEEP_FOREVER.value, *chunk),
+        ):
+            if row["media_item_id"] is None:
+                continue
+            grouped.setdefault(int(row["media_item_id"]), []).append(row["detail"])
+    return {key: tuple(values) for key, values in grouped.items()}
+
+
+def keep_forever_covers(
+    *,
+    media_item_id: int,
+    unit: Unit,
+    seasons: Sequence[int] = (),
+    details: Sequence[str],
+) -> Protection | None:
+    """The one "Keep forever" rule (AUD-009).
+
+    A keep on any part of a series protects the whole series: the stored
+    scope that was pressed (the series, one season, several seasons) never
+    narrows it. A movie keep covers the movie, and a kept version covers
+    that version, exactly as before.
+
+    A damaged scope names no unit, so it fails closed: the item stays
+    protected instead of silently losing a keep the app cannot read (S4
+    lead sentence, S6 anti-goal).
+    """
+    for detail in details:
+        scope = parse_keep_forever_detail(detail)
+        if scope is None:
+            logger.warning(
+                "keep_forever_scope_damaged",
+                extra={"media_item_id": media_item_id, "detail": detail},
+            )
+            return Protection(
+                kind=ProtectionKind.KEEP_FOREVER,
+                media_item_id=media_item_id,
+                detail=detail,
+            )
+        kept_unit, kept_seasons = scope
+        if is_series_unit(unit):
+            # Any keep on the series covers every unit of it.
+            if is_series_unit(kept_unit):
+                return Protection(
+                    kind=ProtectionKind.KEEP_FOREVER,
+                    media_item_id=media_item_id,
+                    detail=detail,
+                )
+            continue
+        if kept_unit is not unit:
+            continue
+        if unit is Unit.SEASONS and set(kept_seasons) != set(seasons):
+            continue
+        return Protection(
+            kind=ProtectionKind.KEEP_FOREVER,
+            media_item_id=media_item_id,
+            detail=detail,
+        )
+    return None
+
+
+def kept_forever_units(
+    conn: sqlite3.Connection,
+    units: Sequence[tuple[int, Unit, Sequence[int]]],
+) -> frozenset[tuple[int, Unit, tuple[int, ...]]]:
+    """Which of ``units`` a stored keep covers, read in one query.
+
+    The screens ask this function instead of keeping a copy of the rule, so
+    no two paths can disagree about a kept series.
+    """
+    normalized = [
+        (int(media_item_id), unit, tuple(seasons))
+        for media_item_id, unit, seasons in units
+    ]
+    if not normalized:
+        return frozenset()
+    details = keep_forever_details(
+        conn, [media_item_id for media_item_id, _, _ in normalized]
+    )
+    return frozenset(
+        (media_item_id, unit, seasons)
+        for media_item_id, unit, seasons in normalized
+        if keep_forever_covers(
+            media_item_id=media_item_id,
+            unit=unit,
+            seasons=seasons,
+            details=details.get(media_item_id, ()),
+        )
+        is not None
+    )
+
+
+def kept_forever_ids(
+    conn: sqlite3.Connection, media_item_ids: Sequence[int]
+) -> frozenset[int]:
+    """The items with a stored "Keep forever", read in one query.
+
+    A keep is always stored on a part of the item it protects, and under
+    the whole-series rule that protects every unit of the item, so a
+    marker only needs to know whether the item has a keep at all.
+    """
+    return frozenset(keep_forever_details(conn, media_item_ids))
+
+
+def keep_forever_key(unit: Unit) -> str:
+    """The reason a kept unit shows: on a series, the whole series is kept."""
+    if is_series_unit(unit):
+        return "protection.reason.keep_forever_series"
+    return "protection.reason.keep_forever"
+
+
 class ProtectionEngine:
     """Decides what protection covers an item (S4)."""
 
@@ -106,7 +231,7 @@ class ProtectionEngine:
             if protection is None:
                 survivors.append(candidate)
             else:
-                parts = self._reason_parts(protection)
+                parts = self._reason_parts(protection, candidate)
                 protected.append(
                     ProtectedCandidate(
                         candidate=candidate,
@@ -142,33 +267,53 @@ class ProtectionEngine:
         )
 
     def undo_keep_forever(self, candidate: Candidate) -> None:
-        """Remove the "Keep forever" protection of exactly this row,
-        making the item a candidate again.
+        """Remove the "Keep forever" protection, making the item a
+        candidate again.
+
+        On a series, one keep protects the whole series, so removing the
+        keep removes the protection of the whole series: every stored keep
+        of that item goes, whatever scope it was stored with (AUD-009).
+        A movie keeps the exact scope.
 
         A damaged stored scope belongs to no unit and no set of seasons, so
         it is cleared too: the owner must be able to undo a protection the
         engine could not read.
         """
         detail = keep_forever_detail(candidate.unit, candidate.seasons)
-        self.conn.execute(
-            "DELETE FROM protections WHERE kind = ? AND media_item_id = ?"
-            " AND detail = ?",
-            (ProtectionKind.KEEP_FOREVER.value, candidate.media_item_id, detail),
-        )
-        damaged = self.conn.execute(
-            "SELECT id, detail FROM protections WHERE kind = ? AND media_item_id = ?",
-            (ProtectionKind.KEEP_FOREVER.value, candidate.media_item_id),
-        ).fetchall()
-        for row in damaged:
-            if parse_keep_forever_detail(row["detail"]) is None:
-                self.conn.execute(
-                    "DELETE FROM protections WHERE id = ?", (row["id"],)
-                )
+        if is_series_unit(candidate.unit):
+            self.conn.execute(
+                "DELETE FROM protections WHERE kind = ? AND media_item_id = ?",
+                (ProtectionKind.KEEP_FOREVER.value, candidate.media_item_id),
+            )
+        else:
+            self.conn.execute(
+                "DELETE FROM protections WHERE kind = ? AND media_item_id = ?"
+                " AND detail = ?",
+                (ProtectionKind.KEEP_FOREVER.value, candidate.media_item_id, detail),
+            )
+            damaged = self.conn.execute(
+                "SELECT id, detail FROM protections WHERE kind = ? AND media_item_id = ?",
+                (ProtectionKind.KEEP_FOREVER.value, candidate.media_item_id),
+            ).fetchall()
+            for row in damaged:
+                if parse_keep_forever_detail(row["detail"]) is None:
+                    self.conn.execute(
+                        "DELETE FROM protections WHERE id = ?", (row["id"],)
+                    )
         self.conn.commit()
         logger.info(
             "keep_forever_removed",
             extra={"media_item_id": candidate.media_item_id, "detail": detail},
         )
+
+    def keep_forever_for(self, candidate: Candidate) -> Protection | None:
+        """The "Keep forever" protection covering ``candidate``, or ``None``.
+
+        The keep-only answer: the screens and the row movement ask it after
+        a keep or an undo, so what they show follows the same rule the scan
+        and the final re-check apply.
+        """
+        return self._keep_forever_protection(candidate)
 
     def protected_library_ids(self) -> tuple[int, ...]:
         """Ids of the libraries protected by their flag or by the settings."""
@@ -274,65 +419,30 @@ class ProtectionEngine:
 
     def _keep_forever_protections(self, candidates: Sequence[Candidate]) -> dict[int, tuple[str, ...]]:
         """The "Keep forever" scopes of the items of this pass, read once."""
-        ids = [candidate.media_item_id for candidate in candidates]
-        grouped: dict[int, list[str]] = {}
-        for chunk in _chunks(ids):
-            marks = ", ".join("?" for _ in chunk)
-            for row in self.conn.execute(
-                "SELECT media_item_id, detail FROM protections"
-                f" WHERE kind = ? AND media_item_id IN ({marks}) ORDER BY id",
-                (ProtectionKind.KEEP_FOREVER.value, *chunk),
-            ):
-                if row["media_item_id"] is None:
-                    continue
-                grouped.setdefault(int(row["media_item_id"]), []).append(row["detail"])
-        return {key: tuple(values) for key, values in grouped.items()}
+        return keep_forever_details(
+            self.conn, [candidate.media_item_id for candidate in candidates]
+        )
 
     def _keep_forever_protection(
         self, candidate: Candidate, keep_forever: dict[int, tuple[str, ...]] | None = None
     ) -> Protection | None:
-        if keep_forever is None:
-            details = tuple(
-                row["detail"] for row in self.conn.execute(
-                    "SELECT detail FROM protections WHERE kind = ? AND media_item_id = ?",
-                    (ProtectionKind.KEEP_FOREVER.value, candidate.media_item_id),
-                )
+        details = (
+            keep_forever.get(candidate.media_item_id, ())
+            if keep_forever is not None
+            else keep_forever_details(self.conn, [candidate.media_item_id]).get(
+                candidate.media_item_id, ()
             )
-        else:
-            details = keep_forever.get(candidate.media_item_id, ())
-        for detail in details:
-            scope = parse_keep_forever_detail(detail)
-            if scope is None:
-                # A damaged scope names no unit and no set of seasons, so it
-                # cannot be attributed to a row. Fail closed: the item stays
-                # protected and the owner sees it in the Protected view,
-                # instead of silently losing a "Keep forever" the app can no
-                # longer read (S4 lead sentence, S6 anti-goal).
-                logger.warning(
-                    "keep_forever_scope_damaged",
-                    extra={
-                        "media_item_id": candidate.media_item_id,
-                        "detail": detail,
-                    },
-                )
-                return Protection(
-                    kind=ProtectionKind.KEEP_FOREVER,
-                    media_item_id=candidate.media_item_id,
-                    detail=detail,
-                )
-            unit, seasons = scope
-            if unit is not candidate.unit:
-                continue
-            if unit is Unit.SEASONS and set(seasons) != set(candidate.seasons):
-                continue
-            return Protection(
-                kind=ProtectionKind.KEEP_FOREVER,
-                media_item_id=candidate.media_item_id,
-                detail=detail,
-            )
-        return None
+        )
+        return keep_forever_covers(
+            media_item_id=candidate.media_item_id,
+            unit=candidate.unit,
+            seasons=candidate.seasons,
+            details=details,
+        )
 
-    def _reason_parts(self, protection: Protection) -> tuple[text.ReasonPart, ...]:
+    def _reason_parts(
+        self, protection: Protection, candidate: Candidate
+    ) -> tuple[text.ReasonPart, ...]:
         """The same sentence as a key plus raw parameters (#47)."""
         if protection.kind is ProtectionKind.LIBRARY:
             return (
@@ -349,4 +459,4 @@ class ProtectionEngine:
                     minimum=self.settings.minimum_rating,
                 ),
             )
-        return (text.reason_part("protection.reason.keep_forever"),)
+        return (text.reason_part(keep_forever_key(candidate.unit)),)

@@ -16,7 +16,7 @@ from almali_library_curator.config import (
 )
 from almali_library_curator.detection import text
 from almali_library_curator.detection.models import Unit
-from almali_library_curator.protection.engine import keep_forever_detail
+from almali_library_curator.protection.engine import kept_forever_ids, kept_forever_units
 from almali_library_curator.i18n import DEFAULT_LOCALE, translate
 from almali_library_curator.imdb import imdb_url
 from almali_library_curator.lifecycle.versions import suggest_kept_version
@@ -303,27 +303,26 @@ def _item(row):
 
 
 def _with_kept_forever(conn, items):
-    """#182: the Candidates rows the owner kept forever since the last scan.
+    """#182, AUD-009: the Candidates rows a "Keep forever" covers.
 
     Keeping writes a protection, and the cached rows change only at the next
-    scan, so the page reads the kept scopes of its own items in one query and
-    each row says it is kept. A keep of other seasons of the same series does
-    not mark this row.
+    scan, so the page reads the keeps of its own items in one query and each
+    row says it is kept. The answer comes from the protection engine's one
+    rule: a keep on any part of a series marks every row of the series.
     """
-    wanted = sorted({item.media_item_id for item in items})
-    if not wanted:
-        return items
-    marks = ', '.join('?' for _ in wanted)
-    kept = {(row[0], row[1]) for row in conn.execute(
-        "SELECT media_item_id, detail FROM protections WHERE kind = 'keep_forever'"
-        f' AND media_item_id IN ({marks})', wanted)}
+    units = []
+    for item in items:
+        try:
+            units.append((item.media_item_id, Unit(item.unit), tuple(item.seasons)))
+        except ValueError:
+            continue
+    kept = kept_forever_units(conn, units)
 
     def is_kept(item):
         try:
-            detail = keep_forever_detail(Unit(item.unit), item.seasons)
+            return (item.media_item_id, Unit(item.unit), tuple(item.seasons)) in kept
         except ValueError:
             return False
-        return (item.media_item_id, detail) in kept
 
     return tuple(replace(item, kept_forever=True) if is_kept(item) else item
                  for item in items)
@@ -1561,18 +1560,12 @@ def _versions_of(conn, item_ids) -> dict[int, list]:
 
 
 def _kept_forever(conn, item_ids) -> set[int]:
-    """The items the owner pressed "Keep forever" on, read by its own index."""
-    kept: set[int] = set()
-    for chunk in _chunks(item_ids):
-        marks = ', '.join('?' for _ in chunk)
-        kept.update(
-            int(row[0]) for row in conn.execute(
-                "SELECT media_item_id FROM protections"
-                f" WHERE kind = 'keep_forever' AND media_item_id IN ({marks})",
-                chunk,
-            )
-        )
-    return kept
+    """The items the owner pressed "Keep forever" on, by the one rule.
+
+    AUD-009: the protection engine reads the keeps, so the Duplicates
+    marker cannot disagree with the scan, the mark or the re-check.
+    """
+    return set(kept_forever_ids(conn, item_ids))
 
 
 def _protected_library_ids(conn, settings) -> frozenset[int]:
