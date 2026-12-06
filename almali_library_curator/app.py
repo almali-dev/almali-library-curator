@@ -14,7 +14,6 @@ from pathlib import Path
 import sqlite3
 from secrets import token_bytes
 import stat
-import tempfile
 import time
 
 from flask import (
@@ -37,6 +36,7 @@ from werkzeug.security import safe_join
 from almali_library_curator.imdb import safe_imdb_url
 from almali_library_curator.tmdb_links import safe_tmdb_url
 from almali_library_curator import __version__
+from almali_library_curator import atomic_write
 from almali_library_curator import auth
 from almali_library_curator.config import Settings, load_settings
 from almali_library_curator.db import SCHEMA_VERSION, connect, init_db
@@ -187,15 +187,7 @@ def _signing_key(config_dir: Path) -> bytes:
             if stat.S_IMODE(path.stat().st_mode) != 0o600:
                 os.chmod(path, 0o600)
             return key
-        fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".secret_key.")
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(token_bytes(MIN_SIGNING_KEY_BYTES))
-            os.chmod(temporary, 0o600)
-            os.replace(temporary, path)
-        except BaseException:
-            os.unlink(temporary)
-            raise
+        atomic_write.write_bytes(path, token_bytes(MIN_SIGNING_KEY_BYTES))
         if key:
             logger.warning("signing_key_replaced", extra={"reason": "too_short"})
         return path.read_bytes()

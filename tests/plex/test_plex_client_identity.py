@@ -237,3 +237,29 @@ def test_creating_the_identifier_touches_nothing_else(config_dir, server):
     reloaded = load_settings(config_dir, env={})
     assert reloaded.plex_token == 'stored-plex-token-1234'
     assert load_settings(config_dir, env={}).plex_base_url == ''
+
+
+def test_the_identifier_goes_through_the_one_atomic_write(config_dir, server, monkeypatch):
+    """AUD-014: the identifier keeps no copy of the rename dance."""
+    from pathlib import Path
+
+    from almali_library_curator import atomic_write
+
+    config_dir.mkdir(parents=True)
+    written = []
+    real_write_text = atomic_write.write_text
+
+    def record(path, text, **kwargs):
+        written.append((Path(path).name, text, kwargs.get("encoding")))
+        real_write_text(path, text, **kwargs)
+
+    monkeypatch.setattr(atomic_write, "write_text", record)
+
+    build_client(config_dir, server).sections()
+
+    assert len(written) == 1
+    name, text, encoding = written[0]
+    assert name == IDENTIFIER_FILE_NAME
+    assert IDENTIFIER_PATTERN.fullmatch(text.strip())
+    assert encoding == 'ascii'
+    assert stat.S_IMODE(identifier_file(config_dir).stat().st_mode) == 0o600

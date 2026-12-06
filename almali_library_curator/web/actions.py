@@ -1,17 +1,15 @@
 """POST-only owner actions. The lifecycle/protection engines own all SQL writes."""
 import json
 import logging
-import os
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 import re
-import tempfile
 import threading
 import time
 
 from flask import abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from almali_library_curator import library_scope, secret_store
+from almali_library_curator import atomic_write, library_scope, secret_store
 from almali_library_curator.config import (
     PLEX_TOKEN_STORED, RUNTIME_FIELDS, SECRET_FIELDS, SERVICE_KEY_FIELDS, Settings,
     SettingsFileUnreadable, update_settings_file,
@@ -510,21 +508,8 @@ def take_signin_state(config_dir):
 
 def _write_signin_state(config_dir, state) -> None:
     path = Path(config_dir) / SIGNIN_FILE_NAME
-    data = (json.dumps(state, indent=2, sort_keys=True) + '\n').encode('utf-8')
-    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f'.{SIGNIN_FILE_NAME}.')
-    try:
-        with os.fdopen(fd, 'wb') as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    data = json.dumps(state, indent=2, sort_keys=True) + '\n'
+    atomic_write.write_text(path, data, encoding='utf-8')
 
 
 def _finish_signin(config_dir, state, message=None) -> None:

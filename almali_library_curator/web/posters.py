@@ -16,14 +16,13 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
 from pathlib import Path
-import tempfile
 import threading
 import time
 
 from flask import Response, abort, current_app
 
+from almali_library_curator import atomic_write
 from almali_library_curator.plex import PlexClient
 from almali_library_curator.plex.client import PlexAuthError, PlexError, PlexUnavailableError
 from almali_library_curator.plex.posters import is_poster_thumb
@@ -211,17 +210,14 @@ def _read_cache(directory: Path, key: str) -> tuple[bytes, str] | None:
 
 
 def _write_cache(directory: Path, key: str, body: bytes, content_type: str) -> None:
-    """S4: one image written whole, then renamed into its place."""
+    """S4: one image written whole, then renamed into its place.
+
+    The cache file keeps the owner-only mode it had before; the write goes
+    through the one atomic write (#236 AUD-014), so a reader never serves a
+    half-written image and a failed one leaves no temporary file behind.
+    """
     try:
-        directory.mkdir(parents=True, exist_ok=True)
-        handle, temporary = tempfile.mkstemp(dir=directory, prefix=".poster.")
-        try:
-            with os.fdopen(handle, "wb") as stream:
-                stream.write(body)
-            os.replace(temporary, directory / f"{key}{ACCEPTED_TYPES[content_type]}")
-        except BaseException:
-            os.unlink(temporary)
-            raise
+        atomic_write.write_bytes(directory / f"{key}{ACCEPTED_TYPES[content_type]}", body)
     except OSError:
         # A cache that cannot be written is not a failed poster: the image is
         # still served, and the next request tries the disk again.

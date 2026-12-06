@@ -9,6 +9,18 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- Every file the app replaces in place now goes through one owner-only atomic
+  write that `fsync`s the file and then its directory: the settings file,
+  `settings.json.bak`, the encrypted secret store, the session revocation
+  epoch, the signing key, the Plex client identifier, the sign-in state and the
+  poster cache. The seven hand-written copies of the temporary-file-plus-rename
+  dance -- four of which never called `fsync`, so a power cut could leave a
+  stale settings file, secret store or identifier behind -- are one helper, and
+  a failed write still leaves the previous file untouched and no temporary file
+  behind (#236 AUD-014).
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to

@@ -114,3 +114,26 @@ def test_concurrent_saves_leave_one_readable_token(tmp_path):
 @pytest.mark.parametrize('token,expected', [('abcdefgh12345678ab12', '••••ab12'), ('short', '••••')])
 def test_the_mask_shows_at_most_the_last_four_characters(token, expected):
     assert secret_store.mask(token) == expected
+
+
+def test_the_store_and_the_key_go_through_the_one_atomic_write(tmp_path, monkeypatch):
+    """AUD-014: the secret store keeps no copy of the rename dance."""
+    from pathlib import Path
+
+    from almali_library_curator import atomic_write
+
+    written = []
+    real_write_bytes = atomic_write.write_bytes
+
+    def record(path, data):
+        written.append(Path(path).name)
+        real_write_bytes(path, data)
+
+    monkeypatch.setattr(atomic_write, "write_bytes", record)
+    secret_store.store_plex_token(tmp_path, TOKEN)
+
+    # The store is replaced through the helper; the key is published once with
+    # ``os.link`` instead, so a concurrent worker never overwrites it.
+    assert written == ['secrets.json']
+    assert mode(tmp_path / 'secrets.json') == 0o600
+    assert mode(tmp_path / 'secrets.key') == 0o600

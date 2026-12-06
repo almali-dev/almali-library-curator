@@ -12,13 +12,12 @@ import json
 import logging
 import os
 import re
-import tempfile
 import threading
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Mapping
 
-from almali_library_curator import secret_store
+from almali_library_curator import atomic_write, secret_store
 from almali_library_curator.i18n import SUPPORTED_LOCALES
 
 logger = logging.getLogger(__name__)
@@ -315,36 +314,6 @@ def _readable_settings_file(path: Path) -> dict[str, Any]:
     return values
 
 
-def _atomic_write(path: Path, content: bytes) -> None:
-    """Replace ``path`` atomically, durably and owner-only."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
-    except BaseException:
-        os.unlink(temporary)
-        raise
-
-
-def _fsync_directory(directory: Path) -> None:
-    """Make the rename durable; a filesystem that refuses is not an error."""
-    try:
-        handle = os.open(directory, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(handle)
-    except OSError:
-        pass
-    finally:
-        os.close(handle)
-
-
 def _write_settings_file(path: Path, values: Mapping[str, Any]) -> None:
     """Atomically replace the settings file with owner-only permissions."""
     with secret_store.writer_lock(path.parent):
@@ -385,9 +354,12 @@ def _write_settings_changes(
         values = dict(changes)
     if previous is not None:
         # The last good copy, kept before the new one replaces it.
-        _atomic_write(target.with_name(target.name + ".bak"), previous)
-    _atomic_write(target, (json.dumps(values, indent=2, sort_keys=True) + "\n").encode("utf-8"))
-    _fsync_directory(target.parent)
+        atomic_write.write_bytes(target.with_name(target.name + ".bak"), previous)
+    # Owner-only, fsync-ed and renamed into place by the one atomic write
+    # (#236 AUD-014), which also fsyncs the directory that now names it.
+    atomic_write.write_bytes(
+        target, (json.dumps(values, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    )
     return path
 
 

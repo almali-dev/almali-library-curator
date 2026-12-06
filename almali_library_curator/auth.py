@@ -25,7 +25,6 @@ from pathlib import Path
 import re
 from secrets import token_hex
 import stat
-import tempfile
 import threading
 import time
 from typing import Callable, Mapping
@@ -33,6 +32,7 @@ from urllib.parse import urlsplit
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from almali_library_curator import atomic_write
 from almali_library_curator.config import ENV_PREFIX
 
 logger = logging.getLogger(__name__)
@@ -245,15 +245,7 @@ class SessionEpoch:
                 existing = self.current()
                 if existing:
                     return existing, True
-            handle, temporary = tempfile.mkstemp(dir=directory, prefix=".session_epoch.tmp.")
-            try:
-                with os.fdopen(handle, "w", encoding="utf-8") as stream:
-                    stream.write(token)
-                os.chmod(temporary, 0o600)
-                os.replace(temporary, self._path)
-            except BaseException:
-                os.unlink(temporary)
-                raise
+            atomic_write.write_text(self._path, token, encoding="utf-8")
             return token, True
         except OSError:
             logger.warning("session_epoch_write_failed", extra={"path": str(self._path)})
