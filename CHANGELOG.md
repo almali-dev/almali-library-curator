@@ -191,6 +191,18 @@ hash entry under Changed before upgrading a small host.
   matrix and expects the four supported Pythons, and the Docker ignore check
   expects `.local-backup/`, the local history bundle, to stay out of the image
   (`git check-ignore` keeps the same entry honest in `.gitignore`) (#236).
+### Fixed
+
+- The "Leaving soon" collection now reaches every Home, as the spec promises
+  (#236, AUD-008): it is promoted to the library's Recommended tab, to the
+  owner's Home and to every shared user's Home through Plex's Manage
+  Recommendations endpoint (`/hubs/sections/<id>/manage`) right after it is
+  created. The current visibility is read first, so a scan that changes
+  nothing sends no write, and a dry run promotes nothing. A Plex that refuses
+  the call, or a version without the endpoint, logs one warning (never the
+  token), leaves the mark, the scan and the removal untouched, and the
+  promotion is retried at the next scan; the collection then simply stays in
+  the library. The spec and README say so.
 
 ## [0.66.0] - 2026-12-05
 

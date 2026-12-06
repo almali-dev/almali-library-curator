@@ -160,6 +160,35 @@ def history_entry(
 
 TYPE_NAMES = {"1": "movie", "2": "series", "3": "season", "4": "episode"}
 
+# #236 (AUD-008): the three flags a managed hub carries. Plex answers them as
+# booleans in JSON and accepts 1/0 on the write.
+HUB_FLAGS = ("promotedToRecommended", "promotedToOwnHome", "promotedToSharedHome")
+
+
+def managed_hub(
+    section_key: str,
+    collection_key: str,
+    title: str = "Leaving soon",
+    *,
+    recommended: int = 1,
+    home: int = 1,
+    shared: int = 1,
+) -> dict:
+    """A managed hub as a live server answers it (#236).
+
+    One Hub exists per promoted collection, named after the section and the
+    collection it belongs to (``custom.collection.<section>.<ratingKey>``),
+    and its three ``promoted*`` flags say where it shows.
+    """
+    return {
+        "identifier": f"custom.collection.{section_key}.{collection_key}",
+        "title": title,
+        "deletable": True,
+        "promotedToRecommended": recommended,
+        "promotedToOwnHome": home,
+        "promotedToSharedHome": shared,
+    }
+
 
 class FakePlexDataset:
     """Everything the fake server knows about."""
@@ -176,6 +205,10 @@ class FakePlexDataset:
         self.collections: dict[str, list[dict]] = {}
         # Collection membership, by collection rating key (write endpoints).
         self.collection_items: dict[str, set[str]] = {}
+        # #236 (AUD-008): the managed hubs, by (section key, collection key).
+        # A collection with no entry is not promoted anywhere, which is how a
+        # live server answers: its manage read brings back no Hub.
+        self.hubs: dict[tuple[str, str], dict] = {}
         self.next_collection_id: int = 900001
         self.failures: dict[str, list[int]] = {}
         self.always_fail: dict[str, int] = {}
@@ -341,7 +374,9 @@ class FakePlexServer:
                 if required is not None and self.headers.get("X-Plex-Token") != required:
                     self._respond(401, {"error": "unauthorized"})
                     return
-                status = owner._failure_status(parsed.path, query)
+                status = owner._method_failure(method, parsed.path)
+                if status is None:
+                    status = owner._failure_status(parsed.path, query)
                 if status is not None:
                     self._respond(status, {"error": "injected failure"})
                     return
@@ -443,6 +478,18 @@ class FakePlexServer:
                 return self.dataset.always_fail[key]
         return None
 
+    def _method_failure(self, method: str, path: str) -> int | None:
+        """A failure aimed at one call of a path, written "POST /path" (#236).
+
+        The hub read of a section and its write share one path, and a test
+        needs to refuse the write while the read keeps answering.
+        """
+        key = f"{method} {path}"
+        queued = self.dataset.failures.get(key)
+        if queued:
+            return queued.pop(0)
+        return self.dataset.always_fail.get(key)
+
     def _paged(self, items: list[dict], query: dict, path: str = "") -> dict:
         start = int(query.get("X-Plex-Container-Start", 0))
         size = int(query.get("X-Plex-Container-Size", len(items) or 1))
@@ -482,6 +529,8 @@ class FakePlexServer:
             # every entry whatever order the server answers in (#112).
             return self._paged(self.dataset.history, query, path)
         parts = path.strip("/").split("/")
+        if parts[:2] == ["hubs", "sections"]:
+            return self._hub_payload(parts, query, method)
         if parts[:2] == ["library", "sections"] and len(parts) == 4:
             section_key, leaf = parts[2], parts[3]
             if leaf == "all":
@@ -533,4 +582,45 @@ class FakePlexServer:
             else:
                 members.discard(item_key)
             return {"MediaContainer": {"size": len(members)}}
+        return None
+
+    def _hub_payload(self, parts: list[str], query: dict, method: str) -> dict | None:
+        """The managed hubs of a section (#236, AUD-008).
+
+        The read names the collection with ``metadataItemId`` and answers the
+        Hub Plex keeps for it, or none at all when the collection is not
+        promoted. A write either creates that Hub (POST, with the collection
+        named and the flags) or updates it by identifier (PUT).
+        """
+        if len(parts) < 4 or parts[3] != "manage":
+            return None
+        section_key, rest = parts[2], parts[4:]
+        hubs = self.dataset.hubs
+        if not rest:
+            if method == "POST":
+                collection_key = str(query.get("metadataItemId") or "")
+                collection = self.dataset.find_collection(collection_key)
+                if collection is None:
+                    return None
+                entry = managed_hub(section_key, collection_key, collection["title"])
+                for flag in HUB_FLAGS:
+                    if flag in query:
+                        entry[flag] = int(query[flag])
+                hubs[(section_key, collection_key)] = entry
+                return {"MediaContainer": {"size": 1, "Hub": [entry]}}
+            wanted = query.get("metadataItemId")
+            answered = [
+                hub for (section, key), hub in sorted(hubs.items())
+                if section == section_key and (wanted is None or key == str(wanted))
+            ]
+            return {"MediaContainer": {"size": len(answered), "Hub": answered}}
+        if len(rest) == 1 and method == "PUT":
+            identifier = rest[0]
+            for (section, _key), hub in hubs.items():
+                if section == section_key and hub["identifier"] == identifier:
+                    for flag in HUB_FLAGS:
+                        if flag in query:
+                            hub[flag] = int(query[flag])
+                    return {"MediaContainer": {"size": 1, "Hub": [hub]}}
+            return None
         return None

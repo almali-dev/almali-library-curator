@@ -68,6 +68,12 @@ class FakeCollections:
     fail_add_after: int | None = None
     fail_remove: set[str] = field(default_factory=set)
     adds: int = 0
+    # #236 (AUD-008): the promotion, which writes only once per collection
+    # and fails on demand so the refusal branch runs on the real engine.
+    promote_calls: list[tuple[str, str]] = field(default_factory=list)
+    promoted: set[tuple[str, str]] = field(default_factory=set)
+    promote_writes: int = 0
+    refuse_promotion: bool = False
 
     def ensure_collection(self, section_key: str, name: str) -> str:
         self.ensure_calls.append((section_key, name))
@@ -90,6 +96,17 @@ class FakeCollections:
             self.fail_remove.discard(rating_key)
             raise RuntimeError("the collection removal failed")
         self.membership.get(collection_key, set()).discard(rating_key)
+
+    def promote_collection(self, section_key: str, collection_key: str) -> bool:
+        """Promote to Recommended and every Home, writing once (#236)."""
+        self.promote_calls.append((section_key, collection_key))
+        if self.refuse_promotion:
+            raise RuntimeError("Plex refused the promotion")
+        if (section_key, collection_key) in self.promoted:
+            return False
+        self.promoted.add((section_key, collection_key))
+        self.promote_writes += 1
+        return True
 
     def holds(self, rating_key: str) -> bool:
         return any(

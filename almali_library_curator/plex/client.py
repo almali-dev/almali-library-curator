@@ -25,6 +25,17 @@ TYPE_CODES = {"movie": "1", "show": "2", "season": "3", "episode": "4"}
 # so two callers never create two collections with the same name.
 _COLLECTION_LOCK = threading.Lock()
 
+# #236 (AUD-008): where a collection shows. Plex keeps one managed hub per
+# promoted collection, read with ``metadataItemId`` and written with the
+# three ``promoted*`` flags; the parameter names and the two write shapes
+# (POST to create the hub, PUT by identifier to change it) are the ones
+# python-plexapi uses in ``Collection.visibility`` and
+# ``ManagedHub.updateVisibility``.
+HUB_MANAGE_PATH = "/hubs/sections/{section_key}/manage"
+HUB_PROMOTION_FLAGS = (
+    "promotedToRecommended", "promotedToOwnHome", "promotedToSharedHome",
+)
+
 # S5 (#139): the largest body an image request may bring back. A thumb is a
 # small poster; anything past this is refused instead of filling the memory.
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -54,6 +65,13 @@ class PlexNotFoundError(PlexError):
 def _content_type(response) -> str:
     """An answer's media type, lower-cased and without its parameters."""
     return (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+
+
+def _flag(value: object) -> bool:
+    """A ``promoted*`` flag as Plex answers it: a boolean, 1/0 or "1"/"0"."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes")
+    return bool(value)
 
 
 class PlexClient:
@@ -626,3 +644,55 @@ class PlexClient:
             f"/library/collections/{collection_key}/items/{rating_key}",
             method="DELETE",
         )
+
+    def collection_visibility(self, section_key: str, collection_key: str) -> dict:
+        """The managed hub Plex keeps for one collection (#236, AUD-008).
+
+        An empty mapping means the collection is not a managed
+        recommendation at all: a live server answers no Hub for it. The
+        three ``promoted*`` members say whether it shows on the library's
+        Recommended tab, on the owner's Home and on every shared user's
+        Home.
+        """
+        container = self._request(
+            HUB_MANAGE_PATH.format(section_key=section_key),
+            {"metadataItemId": str(collection_key)},
+        ).get("MediaContainer") or {}
+        for entry in container.get("Hub") or []:
+            if isinstance(entry, dict):
+                return entry
+        return {}
+
+    def promote_collection(self, section_key: str, collection_key: str) -> bool:
+        """Show the collection on Recommended and on every user's Home.
+
+        The current visibility is read first: a collection already promoted
+        to all three places is left untouched, so a scan that changes
+        nothing sends no write (S12, #236). A Plex that refuses the call or
+        does not have the endpoint raises like any other Plex error; the
+        lifecycle logs it and retries at the next scan. ``True`` is
+        returned when a write was sent.
+        """
+        hub = self.collection_visibility(section_key, collection_key)
+        if hub and all(_flag(hub.get(flag)) for flag in HUB_PROMOTION_FLAGS):
+            return False
+        params = {flag: "1" for flag in HUB_PROMOTION_FLAGS}
+        identifier = str(hub.get("identifier") or "") if hub else ""
+        if identifier:
+            self._request(
+                f"{HUB_MANAGE_PATH.format(section_key=section_key)}/{identifier}",
+                params,
+                method="PUT",
+                expect_body=False,
+            )
+            return True
+        # A collection that is not a managed recommendation yet is promoted
+        # by naming it; Plex builds the hub for that very collection, so two
+        # attempts never create a second one.
+        self._request(
+            HUB_MANAGE_PATH.format(section_key=section_key),
+            {**params, "metadataItemId": str(collection_key)},
+            method="POST",
+            expect_body=False,
+        )
+        return True
