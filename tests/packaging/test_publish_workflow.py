@@ -14,6 +14,7 @@ import pytest
 yaml = pytest.importorskip("yaml", reason="PyYAML is not installed")
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/publish.yml"
+CI_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 DEPENDABOT = ROOT / ".github/dependabot.yml"
 IMAGE = "ghcr.io/almali-dev/almali-library-curator"
 DIGEST = "sha256:" + "a" * 64
@@ -282,6 +283,23 @@ def test_current_project_version_is_accepted(workflow, monkeypatch, version):
     tag_version = re.sub(r"(a|b|rc)(\d+)$", lambda m: "-" + {"a": "alpha", "b": "beta", "rc": "rc"}[m[1]] + "." + m[2], version)
     error, output, _ = run_preflight(workflow, monkeypatch, "v" + tag_version, version)
     assert error is None and f"value={tag_version}\n" in output
+
+
+def test_publishing_waits_for_the_cross_architecture_lock_tests(workflow):
+    """S6 (#236): no image is pushed unless the lock tests already passed.
+
+    They need network access to download the locked wheels, so they live in
+    the reusable CI gate (once, on Python 3.12) instead of in this workflow;
+    ``publish`` needs that gate and cannot run without it.
+    """
+    ci = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
+    lock = next(
+        step for step in ci["jobs"]["test"]["steps"]
+        if step.get("env", {}).get("ALC_LOCK_TESTS") == "1"
+    )
+    assert "tests/packaging/test_dependency_hashes.py" in lock["run"]
+    assert workflow["jobs"]["test"]["uses"] == "./.github/workflows/ci.yml"
+    assert workflow["jobs"]["publish"]["needs"] == ["test"]
 
 
 def test_dependabot_updates_github_actions_weekly():

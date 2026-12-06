@@ -17,6 +17,10 @@ concurrency:
 
 jobs:
   test:
+    # S6 (#236): the reusable gate installs every tool from the hash-pinned
+    # dev lock, reports coverage and runs the cross-architecture lock tests
+    # (ALC_LOCK_TESTS, on Python 3.12). `publish` needs this job, so no image
+    # is built or pushed until those lock tests passed.
     uses: ./.github/workflows/ci.yml
 
   publish:

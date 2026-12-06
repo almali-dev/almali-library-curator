@@ -1,0 +1,17 @@
+# Tools CI installs for its test, audit and container jobs, compiled into
+# docker/dev-requirements.lock. The project's `dev` extra in pyproject.toml
+# declares the same versions (see the parity test in
+# tests/packaging/test_ci_workflow.py); pip-audit is here because the audit job
+# installs it too and every CI install is hash-verified. Playwright, the
+# `browser` extra, stays in pyproject.toml: CI installs it with the project
+# (`-e ".[dev,browser]"`) and pinned to its exact version there.
+#
+# The lock constrains requests et al. to docker/requirements.lock and packaging
+# to docker/build-requirements.lock, so CI tests the runtime the image ships.
+pytest==9.2.0
+pytest-cov==7.1.0
+PyYAML==6.0.4
+pytest-xdist==3.8.0
+ruff==0.17.6
+pyright==1.1.414
+pip-audit==2.10.1

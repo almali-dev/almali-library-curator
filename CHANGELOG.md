@@ -189,6 +189,29 @@ see the entry below before upgrading a small host.
   reads in both directions (and that the two order tables hold the same
   sorts), and how the soonest-deletion order breaks a tie; the seeding of the
   sort, type and direction tests lives in one shared module (#181).
+### Changed
+
+- CI now reports test coverage (`pytest --cov`, reported only: there is no
+  failing threshold yet) without renaming or adding a required check. The
+  tools it installs no longer come straight from the index: `pip-audit`, the
+  `pytest` of the container job and the `dev` extra are all installed from
+  `docker/dev-requirements.lock` with `--require-hashes`, like the image's own
+  dependencies (#236, AUD-013).
+- The cross-architecture lock tests (`ALC_LOCK_TESTS`) now run in CI on
+  Python 3.12 before the suite, so a release cannot push an image whose locked
+  wheels were never downloaded for both published architectures. Publishing
+  reuses that workflow and waits for it (#236, AUD-013).
+
+### Tests
+
+- A stalled upstream is now modelled: `tests/fakes/stalling.py` accepts a
+  connection and never answers, and `tests/web/test_stalling_endpoint.py`
+  proves that a Plex read and the fail-fast poster fetch end inside their own
+  timeout instead of being checked only through their configuration (#236,
+  AUD-013).
+- The concurrent settings-save test synchronises its two threads with events
+  instead of wall-clock `sleep` calls, so a loaded machine cannot make it
+  interleave differently (#236, AUD-013).
 
 ## [0.66.0] - 2026-12-05
 
