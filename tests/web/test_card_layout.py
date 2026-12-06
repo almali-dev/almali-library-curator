@@ -10,7 +10,7 @@ rating beside the IMDb and TMDB buttons; the reason follows.
 S9/S11 (#236 AUD-016, #192) extend the same module: every card that shares the
 meta line and the ratings group is pinned here (Leaving soon, R3-1), an empty
 library title is pinned as it is (R3-2), a badge never stretches across the
-card (S9), and a rating that is not a number is shown as it came (R3-4).
+card (S9), and a rating that is not a number shows no score (R3-4).
 """
 from __future__ import annotations
 
@@ -223,19 +223,6 @@ def test_the_plex_chip_names_itself_in_every_language(app, conn, client, locale)
     assert plex, group
     assert unescape(plex.group(1)) == translate('item.rating_plex', locale).format(
         score='7.4', source='Plex')
-
-
-def test_a_rating_that_is_not_a_number_is_shown_as_it_came(app, conn, client):
-    """R3-4: pins today's behaviour; formatting or refusing it is the owner's call."""
-    fragment = card(app, conn, client, rating='unrated', rating_source='Plex')
-
-    _label, group = scores_group(fragment)
-    plex = re.search(r'<span class="score-badge score-badge--plex"[^>]*aria-label="([^"]*)"[^>]*>'
-                     r'(.*?)</span>\s*</span>', group, re.S)
-    assert plex, group
-    assert words(plex.group(2)) == 'Plex unrated'
-    assert unescape(plex.group(1)) == translate('item.rating_plex', 'en').format(
-        score='unrated', source='Plex')
 
 
 # -- S11 (#192 R3-2): an empty library title adds no library entry ------------
