@@ -110,7 +110,7 @@ The final check is the only path to deletion; a failed check, an undo or "Keep i
 
 1. **Candidate.** Found by a scan. No change in Plex, Sonarr or Radarr.
 2. **Marked.** The owner presses "Mark for removal". The grace period starts (default 14 days, range 3 to 60). Undo is possible until deletion.
-3. **Leaving soon.** The item is added to a Plex collection named "Leaving soon" (name configurable), promoted to every user's Home. The collection is created if missing and only ever holds marked items.
+3. **Leaving soon.** The item is added to a Plex collection named "Leaving soon" (name configurable), promoted to the library's Recommended tab and to every user's Home (the owner's and every shared user's). The collection is created if missing and only ever holds marked items. It is promoted right after it is created, and once: the app reads the current visibility from Plex's own hub endpoint (the "Manage Recommendations" settings) and sends no write when the collection is already promoted. A Plex that refuses the promotion keeps the collection in the library, logs one warning and is retried at the next scan (see Failure rules).
 4. **Final re-check** on the last day. The item is kept, and leaves the collection, if any of these is true:
    - it no longer matches its category;
    - it became protected;
@@ -121,6 +121,7 @@ The final check is the only path to deletion; a failed check, an undo or "Keep i
 **Failure rules**
 
 - If Sonarr or Radarr is unreachable or returns an error, nothing is deleted, the item stays in Leaving soon flagged "Removal failed" with the error, and it retries at the next scan.
+- A Plex that refuses the Home promotion, or whose version has no hub endpoint (an error or a timeout), never fails the mark, the scan or the removal: the item still enters the collection, one warning is logged (never the Plex token) and the promotion is retried at the next scan. Until it is accepted, the collection is simply not shown on Home.
 - A removal is refused while another library still points at the same Sonarr or Radarr entry, or at one of the files it would delete (the same movie or series indexed by two libraries, or two libraries over one file). Nothing is sent to Sonarr, Radarr or Plex: no file is deleted, the entry is not unmonitored and no import exclusion is added, because that call would take the other copy's files, monitoring and exclusion with it. The item stays in Leaving soon flagged "Removal failed", the card and History name the other library, and the owner decides which copy goes before marking it again. A removal whose entry and files no other curated row uses behaves exactly as before, and a dry run reports the same refusal without sending anything.
 - Cancelling a removal that failed after Sonarr or Radarr was changed (Keep it, Undo, or a re-check exit) first restores the monitoring and removes the import exclusion the failed attempt added. The cancellation claims the removal before it calls the arr, so a retry cannot delete it meanwhile and Keep it is not offered while it runs. If the app stops in the middle, the next scan at least 30 minutes later puts the removal back to "Removal failed" with everything it still has to undo.
 - "Deleted" is shown only after the app confirms the files are gone from disk. A 2xx from Sonarr or Radarr alone is not proof.

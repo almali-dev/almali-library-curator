@@ -76,6 +76,16 @@ class CollectionsPort(Protocol):
 
     def remove_from_collection(self, collection_key: str, rating_key: str) -> None: ...
 
+    def promote_collection(self, section_key: str, collection_key: str) -> bool:
+        """Show the collection on Recommended and every Home (#236).
+
+        Reads the current visibility first and writes only when the
+        collection is not promoted everywhere, so a repeated call costs no
+        write. ``True`` means a write was sent. A refusal raises like any
+        other Plex error: the engine logs it and retries at the next scan.
+        """
+        ...
+
 
 class ProtectionOracle(Protocol):
     """Anything answering what protection covers a candidate (S4).
@@ -397,6 +407,9 @@ class LifecycleEngine:
         # member or a removal; this run finishes that job first.
         self.retry_collection_additions()
         self.retry_collection_cleanup()
+        # S12 (#236): a Plex that refused the promotion when the item was
+        # marked gets another chance here, once per scan and per section.
+        self.retry_collection_promotion()
         # A cancellation claim a crash left behind goes back to the failure
         # state first, so this very run re-checks it.
         self.recover_interrupted_cancellations()
@@ -1178,11 +1191,17 @@ class LifecycleEngine:
     def _add_to_collection(
         self, request_id: int, candidate: Candidate
     ) -> None:
-        """S5 step 3: put the marked scope in the Leaving soon collection."""
+        """S5 step 3: put the marked scope in the Leaving soon collection.
+
+        The collection is promoted to Recommended and to every Home as soon
+        as it exists (#236); a refused promotion never stops the members
+        from being added.
+        """
         section_key = self._section_key(candidate.media_item_id)
         collection_key = self.collections.ensure_collection(
             section_key, self.settings.collection_name
         )
+        self._promote_collection(section_key, collection_key)
         scope_keys = self._scope_collection_keys(
             candidate.media_item_id, candidate.unit, candidate.seasons
         )
@@ -1191,6 +1210,30 @@ class LifecycleEngine:
             # Every member is recorded as it is added, so a failure later
             # in the scope leaves the earlier members tracked, not stranded.
             self._record_members(request_id, [key])
+
+    def _promote_collection(self, section_key: str, collection_key: str) -> bool:
+        """Show the Leaving soon collection on Recommended and every Home.
+
+        S12 (#236): the spec promises the collection reaches every user's
+        Home. A Plex that refuses the call, or one without the endpoint,
+        must never fail the mark or the scan: the refusal is one structured
+        warning, the item still enters the collection, and the next scan
+        retries the promotion (``retry_collection_promotion``). The token
+        never reaches a log line: only the section, the collection and the
+        error's type are recorded.
+        """
+        try:
+            return self.collections.promote_collection(section_key, collection_key)
+        except Exception as error:
+            logger.warning(
+                "removal_collection_promotion_failed",
+                extra={
+                    "section_key": section_key,
+                    "collection_key": collection_key,
+                    "error": type(error).__name__,
+                },
+            )
+            return False
 
     def _record_members(
         self, request_id: int, keys: list[str], *, added: bool = True
@@ -1263,6 +1306,56 @@ class LifecycleEngine:
                     extra={"request_id": request_id, "error": type(error).__name__},
                 )
         return finished
+
+    def retry_collection_promotion(self) -> int:
+        """Promote the Leaving soon collection a refusing Plex left unpromoted.
+
+        S12 (#236): every scan of a section with an open request promotes the
+        collection again. The client reads the visibility first, so an
+        already promoted collection costs a read and no write. The number of
+        sections promoted is returned; a refusal is one warning, never a
+        failed scan.
+        """
+        if self.collections is None or self.settings.dry_run:
+            return 0
+        promoted = 0
+        for section_key in self._open_section_keys():
+            try:
+                collection_key = self.collections.ensure_collection(
+                    section_key, self.settings.collection_name
+                )
+            except Exception as error:
+                logger.warning(
+                    "removal_collection_promotion_failed",
+                    extra={
+                        "section_key": section_key,
+                        "collection_key": None,
+                        "error": type(error).__name__,
+                    },
+                )
+                continue
+            if self._promote_collection(section_key, collection_key):
+                promoted += 1
+        return promoted
+
+    def _open_section_keys(self) -> list[str]:
+        """The sections whose Leaving soon collection has an open request.
+
+        A version removal never enters the collection (D5), so its section
+        is not promoted on its account: a version-only backlog leaves the
+        collection exactly as it was.
+        """
+        rows = self.conn.execute(
+            "SELECT DISTINCT l.plex_key FROM removal_requests rr"
+            " LEFT JOIN candidates c ON c.id = rr.candidate_id"
+            " JOIN media_items mi ON mi.id = rr.media_item_id"
+            " JOIN libraries l ON l.id = mi.library_id"
+            " WHERE rr.state NOT IN (?, ?)"
+            " AND COALESCE(json_extract(c.facts, '$.unit'), '')"
+            " IN ('movie', 'series', 'seasons') ORDER BY l.plex_key",
+            (RemovalState.CANCELLED.value, RemovalState.DELETED.value),
+        ).fetchall()
+        return [row["plex_key"] for row in rows]
 
     def retry_collection_cleanup(self, *, request_id: int | None = None) -> int:
         """Finish the collection removals a failed write left behind.

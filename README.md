@@ -40,7 +40,11 @@ every result shown in place with its reason, size, disk and rating.
 - **A removal lifecycle you control**: nothing is removed unless you mark it.
   A marked item goes to a "Leaving soon" collection in Plex for a grace period
   (14 days by default), gets a final re-check (still matching, not protected,
-  nobody started watching), and only then is deleted.
+  nobody started watching), and only then is deleted. The collection is put on
+  the library's Recommended tab and on your Home and every shared user's Home
+  through Plex's Manage Recommendations, read first so an already promoted
+  collection is never written again; a Plex that refuses it keeps the
+  collection in the library, logs one warning and the next scan retries.
 - **Verified deletion**: through Sonarr or Radarr (files removed, unmonitored,
   import exclusion so it is not downloaded again), or through Plex when they are
   not configured. Freed space is confirmed on disk and recorded in a history
@@ -590,7 +594,9 @@ once, with a five-second timeout, and all of them at the same time, so the
 answer arrives in about ten seconds even when several are unreachable.
 Similarly, **Mark** and **Undo** never wait on a hung Plex: each collection
 write is one attempt with a timeout of at most five seconds, and a write that
-fails leaves the removal request for the next scan to finish.
+fails leaves the removal request for the next scan to finish. The Home
+promotion is bounded the same way and reads the current visibility first, so a
+collection already on Home and Recommended costs one read and no write.
 
 What is stored follows the Plex rules: the address goes to `settings.json`
 as `<service>_base_url`, and the key is encrypted with Fernet and written to
