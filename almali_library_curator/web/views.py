@@ -724,7 +724,7 @@ def _leaving_items(conn, rows, requests, clock, locale, episodes):
         _unreadable(row) if request is None
         else _leaving_item(conn, request, clock, locale, item=row, episodes=episodes,
                            versions=versions)
-        for row, request in zip(rows, requests))
+        for row, request in zip(rows, requests, strict=True))
 
 
 def leaving_soon_view(conn, settings, *, clock=now, facts=None, locale=None,
@@ -756,7 +756,8 @@ def leaving_soon_view(conn, settings, *, clock=now, facts=None, locale=None,
     # One grouped read answers the size, the disks and the file count of every
     # series and seasons row of the screen: a movie carries its own file.
     series = {row['plex_rating_key']
-              for row, request in [*zip(rows, requests), *zip(recent, recent_requests)]
+              for row, request in [*zip(rows, requests, strict=True),
+                                   *zip(recent, recent_requests, strict=True)]
               if request is not None and request.unit != Unit.MOVIE}
     episodes = _scope_episodes(conn, series)
     open_items = _leaving_items(conn, rows, requests, clock, locale, episodes)

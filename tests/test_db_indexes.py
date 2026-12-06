@@ -7,7 +7,6 @@ that an upgraded v18 database keeps every row it had.
 """
 
 from contextlib import closing
-import sqlite3
 
 import pytest
 

@@ -7,7 +7,7 @@ deletion at all.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pytest
 
@@ -64,7 +64,7 @@ def movie(conn):
 
 def test_recheck_before_due_changes_nothing(conn, clock, collections, movie):
     engine = build_engine(conn, clock, collections)
-    request = engine.mark_for_removal(movie, grace_days=3)
+    engine.mark_for_removal(movie, grace_days=3)
     clock.advance(days=1)
 
     report = engine.run_recheck()

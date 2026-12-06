@@ -131,7 +131,7 @@ def plex_address(raw):
         return None
     try:
         parts = urlsplit(raw)
-        parts.port  # an out-of-range or non-numeric port raises
+        _ = parts.port  # an out-of-range or non-numeric port raises
     except ValueError:
         return None
     if parts.scheme.lower() not in ('http', 'https') or not parts.hostname or '@' in parts.netloc:

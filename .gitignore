@@ -22,5 +22,6 @@ htmlcov/
 .codegraph/
 .worktrees/
 odd/
+.local-backup/
 *.log
 .DS_Store

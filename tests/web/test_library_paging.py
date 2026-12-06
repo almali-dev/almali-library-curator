@@ -18,7 +18,7 @@ import pytest
 
 from almali_library_curator.app import create_app
 from almali_library_curator.config import save_settings
-from almali_library_curator.db import MIGRATIONS, SCHEMA_VERSION, connect, init_db
+from almali_library_curator.db import MIGRATIONS, SCHEMA_VERSION, connect
 from almali_library_curator.scan import rows as scan_rows
 
 NOW = datetime(2026, 11, 20, 6, 0, tzinfo=timezone.utc)

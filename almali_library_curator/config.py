@@ -559,7 +559,7 @@ def load_settings(
     threshold_values = asdict(Thresholds())
     raw_thresholds = saved.get("thresholds")
     if isinstance(raw_thresholds, Mapping):
-        for name, default in threshold_values.items():
+        for name in threshold_values:
             if name not in raw_thresholds:
                 continue
             value = raw_thresholds[name]

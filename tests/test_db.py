@@ -131,7 +131,7 @@ def test_v11_upgrade_keeps_the_display_of_a_schema_10_database(tmp_path):
                                      'counts': {'candidates': 1, 'candidate_rows': [row]}}})
     conn.execute("INSERT INTO scan_runs (status, mode, trigger, report)"
                  " VALUES ('finished', 'dry_run', 'manual', ?)", (body,))
-    for number in range(31):
+    for _ in range(31):
         conn.execute("INSERT INTO scan_runs (status, report) VALUES ('failed', ?)",
                      (json.dumps({'sync': {'status': 'failed'}, 'padding': 'x' * 100}),))
     conn.commit()
@@ -532,7 +532,7 @@ def test_a_failed_backup_prevents_the_migration(tmp_path):
     # impossible, so the migration must not run
     (tmp_path / "backups").write_bytes(b"not a directory")
 
-    with pytest.raises(Exception):
+    with pytest.raises(FileExistsError):
         init_db(path)
 
     conn = sqlite3.connect(path)

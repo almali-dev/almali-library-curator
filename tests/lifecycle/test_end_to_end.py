@@ -9,8 +9,6 @@ nothing.
 
 from __future__ import annotations
 
-from datetime import timedelta
-
 import pytest
 
 from fake_plex_server import FakePlexDataset, FakePlexServer, movie

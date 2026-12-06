@@ -87,7 +87,7 @@ def test_unprotected_candidates_pass_through_unchanged_in_order(conn):
     assert outcome.candidates == (first, second, third)
     assert all(
         kept is original
-        for kept, original in zip(outcome.candidates, (first, second, third))
+        for kept, original in zip(outcome.candidates, (first, second, third), strict=True)
     )
     assert outcome.protected == ()
 

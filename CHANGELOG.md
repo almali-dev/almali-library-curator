@@ -9,6 +9,26 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- The lint gate now runs the whole `F` family and `B` on every file, and each
+  of the 82 findings is fixed by hand instead of by a rewrite of the file:
+  an unused import or variable is gone, a `zip` that pairs two lists the code
+  builds together says `strict=True` and the one that pairs a list with
+  itself offset by one says `strict=False`, the two closures over a loop
+  variable bind it before the loop moves on, and `pytest.raises` names
+  `FileExistsError` instead of `Exception`. CONTRIBUTING.md records the order
+  the remaining families are added in (`I`, then `UP`, then `SIM`) (#236).
+- CI runs the suite on Python 3.14 next to 3.11, 3.12 and 3.13, with no job
+  renamed, so the required checks keep their names (#236).
+
+### Tests
+
+- Two tests pin the delivery shape the change relies on: one reads the CI
+  matrix and expects the four supported Pythons, and the Docker ignore check
+  expects `.local-backup/`, the local history bundle, to stay out of the image
+  (`git check-ignore` keeps the same entry honest in `.gitignore`) (#236).
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to

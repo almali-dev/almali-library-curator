@@ -11,7 +11,7 @@ happen, is worse than a missing feature.
 ## Development setup
 
 Python **3.11 or newer** is required (`requires-python = ">=3.11"` in
-`pyproject.toml`). CI runs the suite on **Python 3.11, 3.12 and 3.13**.
+`pyproject.toml`). CI runs the suite on **Python 3.11, 3.12, 3.13 and 3.14**.
 
 ```bash
 git clone https://github.com/almali-dev/almali-library-curator.git
@@ -57,7 +57,7 @@ intentionally limited baselines, not a claim that the project is fully typed:
 
 | Gate | Current baseline | How to tighten |
 | --- | --- | --- |
-| Ruff | All discovered Python files; `E4`, `E9`, `F63`, `F7`, `F82` (import placement, syntax and high-confidence correctness errors). No unused-import/variable or general style gate yet. | Add `F` and `E7` in small batches after fixing existing findings; then consider formatting and broader style rules. |
+| Ruff | All discovered Python files; `E4` and `E9` (import placement and syntax), the whole `F` family (unused imports and variables, redefinitions, undefined names) and `B` (likely bugs: a bare `zip`, a closure over a loop variable, a blind `pytest.raises`). No general style gate yet. | Add the families in the [Lint roadmap](#lint-roadmap) order, one per change, after fixing their findings by hand; then consider formatting rules. The only exception is the F811 fixture ignore. |
 | Pyright | Application package only, Python 3.11 semantics, `basic` mode. Six diagnostic families are disabled in `pyrightconfig.json`: `reportArgumentType`, `reportAttributeAccessIssue`, `reportCallIssue`, `reportOptionalMemberAccess`, `reportOptionalOperand`, `reportOptionalSubscript`. Other basic diagnostics remain active, including missing imports, undefined variables, assignment and return types. | Fix the underlying types and re-enable each diagnostic family, starting with `Settings.database_path` nullability and optional clients; then expand coverage to scripts/tests and consider `standard`/`strict`. |
 
 The Pyright exceptions cover existing optional-path/client narrowing, protocols,
@@ -71,6 +71,33 @@ The runtime manifest carries only dependencies the code imports; the packaging
 contracts enforce it (`test_every_runtime_dependency_is_imported` and the lock
 reachability test in `tests/packaging/test_dependency_hashes.py`). Remove a
 dependency only with a regenerated lock, and never hand-edit dependency hashes.
+
+### Lint roadmap
+
+`F` and `B` were added in one step: they are correctness rules, and a fix is a
+behaviour question (an `F811` on a fixture import, a `B905` `zip` that is
+deliberately uneven, a `B023` closure that really does run after its loop).
+The rest is added the same way, one family per pull request and each one only
+after the open pull requests against `main` have merged: every finding is read
+and fixed by hand. Never `ruff check --fix` over a whole file, and never
+`ruff format` a file you did not otherwise change; an import re-sort rewrites
+every import block and collides with every open branch.
+
+The planned order, with the findings measured on `main` before `F` and `B`
+landed, so the size of each step is known:
+
+1. `I` import sorting. `I001` alone touched 249 import blocks.
+2. `UP` pyupgrade. `UP017` alone is 103 `datetime.timezone.utc` rewrites, and
+   `UP037` wants the `from __future__ import annotations` quotes removed.
+3. `SIM` simplifications, such as 11 `SIM105` sites that become
+   `contextlib.suppress`.
+
+Test modules share a fixture by importing it from a sibling test module, which
+is the only way to share one without a `conftest.py`. The import carries
+`# noqa: F401  (fixtures)`, and when a test parameter shadows that name the
+module is listed under `[tool.ruff.lint.per-file-ignores]` for `F811`; nothing
+else does. Renaming the fixture is not the fix, and a new per-file ignore needs
+a reason in the pull request.
 
 ## Running locally
 

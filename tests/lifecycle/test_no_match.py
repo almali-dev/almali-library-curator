@@ -7,9 +7,6 @@ changes, the database re-syncs, and the re-check cancels.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
 
 from fake_plex_server import FakePlexDataset, FakePlexServer, movie

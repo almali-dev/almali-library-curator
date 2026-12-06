@@ -30,7 +30,6 @@ from almali_library_curator import secret_store
 from almali_library_curator.app import create_app
 from almali_library_curator.config import load_settings
 from almali_library_curator.plex import PlexClient, auth
-from almali_library_curator.plex import identity
 
 IDENTIFIER_FILE_NAME = 'plex_client_identifier'
 IDENTIFIER_PATTERN = re.compile(r'[0-9a-f]{32}')

@@ -33,7 +33,7 @@ def seed(conn, candidates, library=None):
     """One library, one item per candidate, with episodes for the series."""
     library = library or seed_library(conn, "1", "Library")
     ids = {}
-    for index, (unit, seasons) in enumerate(candidates, start=1):
+    for index, (unit, _seasons) in enumerate(candidates, start=1):
         key = f"k{index}"
         if unit is Unit.MOVIE:
             item = seed_item(conn, library, key, f"Item {index}")

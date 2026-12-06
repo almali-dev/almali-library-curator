@@ -313,7 +313,7 @@ Release code belongs on `main`: maintainers must merge the reviewed release
 branch there and protect `main` before cutting a tag. CI also runs on the
 current `feature/almali-library-curator-v1` release branch, version tags and pull
 requests. Publishing calls that same reusable CI workflow and waits for all
-Python 3.11/3.12/3.13 tests, the locked-runtime `pip-audit` check, and a Docker
+Python 3.11/3.12/3.13/3.14 tests, the locked-runtime `pip-audit` check, and a Docker
 build-and-boot test (`ALC_DOCKER_TESTS=1`). Runtime and build dependencies come
 from the committed hash-pinned locks; test/audit tools are installed separately.
 

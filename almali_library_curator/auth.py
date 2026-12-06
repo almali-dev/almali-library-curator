@@ -18,7 +18,6 @@ import fcntl
 import hashlib
 import hmac
 import ipaddress
-from itertools import islice
 import logging
 import os
 from pathlib import Path

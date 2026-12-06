@@ -75,7 +75,7 @@ def rows_of(html: str) -> list[str]:
     """Each candidate row of a page, from its opening tag to the next one."""
     starts = [match.start() for match in ROW.finditer(html)]
     ends = [html.index("</article>", start) + len("</article>") for start in starts]
-    return [html[start:end] for start, end in zip(starts, ends)]
+    return [html[start:end] for start, end in zip(starts, ends, strict=True)]
 
 
 def buttons_of(markup: str) -> list[dict]:
@@ -289,7 +289,8 @@ def test_the_library_headings_start_at_h1_and_never_skip_a_level(app, client, co
 
     levels = [level for level, _ in headings_of(html)]
     assert levels and levels[0] == 1, headings_of(html)
-    assert all(after - before <= 1 for before, after in zip(levels, levels[1:])), headings_of(html)
+    assert all(after - before <= 1
+               for before, after in zip(levels, levels[1:], strict=False)), headings_of(html)
 
 
 def test_the_candidate_rows_sit_under_a_heading_that_names_the_list(app, client, conn):

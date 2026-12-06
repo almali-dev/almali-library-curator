@@ -349,7 +349,7 @@ def installer_with_cosign_digests(tmp_path, amd64: str, arm64: str) -> Path:
     text = INSTALLER.read_text(encoding="utf-8")
     current = re.findall(r'^COSIGN_SHA256_(?:AMD64|ARM64)="([0-9a-f]{64})"$', text, re.M)
     assert len(current) == 2, "the installer must embed the amd64 and arm64 cosign digests"
-    for old, new in zip(current, (amd64, arm64)):
+    for old, new in zip(current, (amd64, arm64), strict=True):
         text = text.replace(old, new)
     script = tmp_path / "install-unraid.sh"
     script.write_text(text, encoding="utf-8")

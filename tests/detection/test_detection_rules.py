@@ -11,7 +11,6 @@ from scenarios import (
     default_settings,
     full_play,
     insert_event,
-    partial_play,
     scan,
     sync_dataset,
     ts,
