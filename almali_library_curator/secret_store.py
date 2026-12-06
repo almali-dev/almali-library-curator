@@ -33,6 +33,8 @@ import threading
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from almali_library_curator import atomic_write
+
 logger = logging.getLogger(__name__)
 
 KEY_FILE_NAME = "secrets.key"
@@ -71,6 +73,12 @@ def mask(token: str) -> str:
 # -- files --------------------------------------------------------------------
 
 def _private_temporary(directory: Path, name: str, data: bytes) -> str:
+    """A fully written owner-only temporary file, for :func:`_publish_once`.
+
+    A plain replacement goes through :mod:`atomic_write` (#236 AUD-014); this
+    one stays because the key is linked into place, never renamed over one
+    another worker already published.
+    """
     fd, temporary = tempfile.mkstemp(dir=directory, prefix=f".{name}.")
     try:
         with os.fdopen(fd, "wb") as handle:
@@ -98,12 +106,7 @@ def _publish_once(path: Path, data: bytes) -> None:
 
 def _replace(path: Path, data: bytes) -> None:
     """Atomically replace ``path`` with an owner-only file holding ``data``."""
-    temporary = _private_temporary(path.parent, path.name, data)
-    try:
-        os.replace(temporary, path)
-    except BaseException:
-        os.unlink(temporary)
-        raise
+    atomic_write.write_bytes(path, data)
 
 
 _dir_locks: dict[Path, threading.RLock] = {}

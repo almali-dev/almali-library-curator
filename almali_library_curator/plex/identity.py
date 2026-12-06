@@ -26,8 +26,9 @@ from pathlib import Path
 import re
 from secrets import token_hex
 import stat
-import tempfile
 import threading
+
+from almali_library_curator import atomic_write
 
 logger = logging.getLogger(__name__)
 
@@ -127,15 +128,4 @@ def _stored_identifier(path: Path) -> tuple[str | None, str | None]:
 
 def _write(path: Path, value: str) -> None:
     """Replace ``path`` atomically with an owner-only file holding ``value``."""
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    try:
-        with os.fdopen(handle, "w", encoding="ascii") as stream:
-            stream.write(value + "\n")
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    atomic_write.write_text(path, value + "\n", encoding="ascii")

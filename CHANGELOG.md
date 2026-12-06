@@ -163,6 +163,17 @@ see the entry below before upgrading a small host.
 - The Library card module now pins the **Leaving soon** meta line and ratings
   group, an empty library title, the Plex chip's accessible name in Catalan
   and Spanish, and a rating that is not a number (#192 R3-1..R3-4).
+### Fixed
+
+- Every file the app replaces in place now goes through one owner-only atomic
+  write that `fsync`s the file and then its directory: the settings file,
+  `settings.json.bak`, the encrypted secret store, the session revocation
+  epoch, the signing key, the Plex client identifier, the sign-in state and the
+  poster cache. The seven hand-written copies of the temporary-file-plus-rename
+  dance -- four of which never called `fsync`, so a power cut could leave a
+  stale settings file, secret store or identifier behind -- are one helper, and
+  a failed write still leaves the previous file untouched and no temporary file
+  behind (#236 AUD-014).
 
 ## [0.66.0] - 2026-12-05
 

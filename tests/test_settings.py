@@ -649,3 +649,25 @@ def test_the_write_syncs_the_file_and_the_directory(tmp_path, monkeypatch):
 
     assert False in calls  # the settings file itself
     assert calls[-1] is True  # and the directory that now names it
+
+
+def test_the_settings_file_goes_through_the_one_atomic_write(tmp_path, monkeypatch):
+    """AUD-014: the settings write keeps no copy of the rename dance."""
+    from pathlib import Path
+
+    from almali_library_curator import atomic_write
+    from almali_library_curator.config import save_settings
+
+    loaded = load_settings(tmp_path, env={})  # the first run writes the file
+    written = []
+    real_write_bytes = atomic_write.write_bytes
+
+    def record(path, data):
+        written.append(Path(path).name)
+        real_write_bytes(path, data)
+
+    monkeypatch.setattr(atomic_write, "write_bytes", record)
+    save_settings(loaded)
+
+    # The last good copy first, then the file itself, both through the helper.
+    assert written == ["settings.json.bak", "settings.json"]
