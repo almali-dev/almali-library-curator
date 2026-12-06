@@ -9,6 +9,56 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+Upgrade notes: no migration. Two behaviours change on the next scan: an
+existing "Keep forever" on a series or a season now protects the whole
+series, and a stored rating that is not a number on the 0-10 scale (for
+example above 10) no longer counts, so it no longer protects an item. The
+first live scan also asks Plex to promote the "Leaving soon" collection.
+
+### Changed
+
+- "Keep forever" on any part of a series now protects the whole series
+  (owner's decision, AUD-009): keeping a series or any of its seasons keeps
+  every unit of that series out of Candidates, refuses
+  marking any of them and cancels an open removal of any of them at the final
+  re-check, exactly as a kept unit already did. Existing keeps keep working
+  with the wider meaning and need no migration; a keep on a movie still covers
+  the movie. Once anything on a series is kept, the Protected screen says the
+  whole series is protected, and undoing the keep removes the protection of
+  the whole series.
+
+### Fixed
+
+- The "Leaving soon" collection now reaches every Home, as the spec promises
+  (#236, AUD-008): it is promoted to the library's Recommended tab, to the
+  owner's Home and to every shared user's Home through Plex's Manage
+  Recommendations endpoint (`/hubs/sections/<id>/manage`) right after it is
+  created. The current visibility is read first, so a scan that changes
+  nothing sends no write, and a dry run promotes nothing. A Plex that refuses
+  the call, or a version without the endpoint, logs one warning (never the
+  token), leaves the mark, the scan and the removal untouched, and the
+  promotion is retried at the next scan; the collection then simply stays in
+  the library. The spec and README say so.
+- A score that is not a number is no longer stored, shown or ordered as if it
+  were one (#192 R3-4; owner, verbatim: "3. rebutjar-la"). Plex's critic and
+  audience ratings and the IMDb and TMDB scores Plex sends are read as a finite
+  number inside the 0-10 scale — in the payload models, so a section read no
+  longer aborts on one — and anything else — `"N/A"`, an empty string, `nan`,
+  `inf`, a number outside the scale — is refused: no number and no source are
+  stored, exactly as for a missing rating, so the card shows the same dash as
+  for one and the rating and score orders sort the row with the unknowns.
+  Detection and the high-rating protection read the stored column through the
+  same rule, so a value an earlier version wrote is no rating there too instead
+  of stopping a scan. A refusal is a debug line — the payload model names the
+  field, the sync names the item and source — and never a warning. The cards
+  also render only numbers, and the read path reads a stored value as no score,
+  so a row an earlier version already wrote as text or out of range is never
+  shown as it came; that stored row is not rewritten, so until the next scan
+  republishes it from the item, its card shows no score while its place in a
+  rating or score order still comes from the stored column. A non-finite score
+  could not even be published: SQLite's `json_valid` refuses it and the Library
+  then read no rows at all.
+
 ## [0.67.0] - 2026-12-06
 
 Upgrade notes: no migration and no format change. Signing in costs more
