@@ -72,6 +72,43 @@ contracts enforce it (`test_every_runtime_dependency_is_imported` and the lock
 reachability test in `tests/packaging/test_dependency_hashes.py`). Remove a
 dependency only with a regenerated lock, and never hand-edit dependency hashes.
 
+### CI tool pins, coverage and the lock tests
+
+CI installs every tool it runs from `docker/dev-requirements.lock`, a
+hash-pinned lock like the image's: the `dev` extra of `pyproject.toml`
+(`pytest`, `pytest-cov`, PyYAML, `pytest-xdist`, `ruff`, `pyright`) plus the
+`pip-audit` the audit job runs. pip installs it with `--require-hashes`, so no
+job resolves a tool version from the index. The manifest and the `dev` extra
+must agree; `tests/packaging/test_ci_workflow.py` fails when they drift.
+Refresh the lock with [uv](https://docs.astral.sh/uv/) after changing either,
+from the repository root:
+
+```bash
+uv pip compile docker/dev-requirements.in \
+  -c docker/requirements.lock -c docker/build-requirements.lock \
+  --universal --generate-hashes \
+  --output-file docker/dev-requirements.lock
+```
+
+`--universal` resolves for the whole supported range at once, because the same
+lock installs on Python 3.11, 3.12 and 3.13. The two constraints keep the
+dependencies shared with the image at the versions its locks pin, so CI tests
+the runtime the image ships instead of a newer one.
+
+CI reports test coverage on the same pytest run (`--cov=almali_library_curator
+--cov-report=term-missing`) and fails on nothing yet: there is no threshold.
+It also runs the cross-architecture lock tests of
+`tests/packaging/test_dependency_hashes.py` on Python 3.12 before the suite.
+Those download the locked wheels for both published architectures, so they
+need network access; run them locally with:
+
+```bash
+ALC_LOCK_TESTS=1 python -m pytest tests/packaging/test_dependency_hashes.py
+```
+
+Publishing reuses this workflow, so no image is built or pushed before those
+lock tests pass.
+
 ## Running locally
 
 The app needs an owner login from the environment and has no built-in account.

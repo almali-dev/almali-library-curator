@@ -566,35 +566,46 @@ def test_a_failed_settings_write_rolls_back_the_secret_store(app, client, config
 def test_concurrent_saves_never_cross_pair_address_and_key(app, config_dir, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     import threading
-    import time
 
     first = FakeService('sonarr', key='key-one-1111')
     second = FakeService('sonarr', key='key-two-2222')
     real_replace = os.replace
-    gate = threading.Lock()
-    delayed = [False]
+    elect = threading.Lock()
+    first_inside = threading.Event()
+    second_started = threading.Event()
 
-    def slow_first_settings(src, dst):
-        if Path(dst).name == 'settings.json':
-            with gate:
-                first_call = not delayed[0]
-                delayed[0] = True
-            if first_call:
-                time.sleep(0.1)
+    def gated_settings(src, dst):
+        """Hold the first settings write until the second save has started.
+
+        The save path pairs the key and the address inside one lock, so the
+        hazard this pins is what the second request reads and writes while the
+        first one is between its two writes. Events order the two requests
+        exactly; no sleep guesses at the window.
+        """
+        if Path(dst).name != 'settings.json':
+            return real_replace(src, dst)
+        with elect:
+            holding = not first_inside.is_set()
+            if holding:
+                first_inside.set()
+        if holding:
+            assert second_started.wait(10), 'the second save never started'
         return real_replace(src, dst)
 
-    def submit(fake_srv, key):
+    def submit(fake_srv, key, announce=None):
+        if announce is not None:
+            announce.set()
         with app.test_client() as c:
             return c.post('/connections/sonarr', data={'sonarr_base_url': fake_srv.base_url, 'sonarr_api_key': key}).status_code
 
     with first.server, second.server:
         url1, url2 = first.base_url, second.base_url
-        monkeypatch.setattr(os, 'replace', slow_first_settings)
+        monkeypatch.setattr(os, 'replace', gated_settings)
         with ThreadPoolExecutor(2) as pool:
-            f1 = pool.submit(submit, first, 'key-one-1111')
-            time.sleep(0.02)
-            f2 = pool.submit(submit, second, 'key-two-2222')
-            assert (f1.result(), f2.result()) == (303, 303)
+            first_save = pool.submit(submit, first, 'key-one-1111')
+            assert first_inside.wait(10), 'the first save never reached its settings write'
+            second_save = pool.submit(submit, second, 'key-two-2222', announce=second_started)
+            assert (first_save.result(timeout=10), second_save.result(timeout=10)) == (303, 303)
     saved = load_settings(config_dir, env={})
     assert (saved.sonarr_base_url, saved.sonarr_api_key) in {
         (url1, 'key-one-1111'), (url2, 'key-two-2222')}
