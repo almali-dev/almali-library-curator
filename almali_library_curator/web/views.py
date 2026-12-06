@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import math
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from flask import g, has_request_context
@@ -634,7 +635,29 @@ def _moment(value) -> float | None:
     return instant.timestamp()
 
 
-def _leaving_sort_key(item, sort, reverse=False):
+class _LeavingKey(NamedTuple):
+    """What one Leaving soon row sorts on, slot by slot (#16, #181).
+
+    The slots compare in this order, so the first four decide the list and
+    the last three keep two otherwise equal rows in a stable order, the one
+    the pages of a request agree on. ``unreadable`` sends a row the screen
+    could not read after every row it can compare. ``never_played`` orders
+    time without plays alone: 0 for a row never played, which comes first.
+    ``missing`` sends an unknown value last in both directions. ``value`` is
+    the number itself, already signed by the direction asked for. ``title``,
+    ``media_item_id`` and ``request_id`` are the same in both directions.
+    """
+
+    unreadable: int
+    never_played: int
+    missing: int
+    value: float
+    title: str
+    media_item_id: int
+    request_id: int
+
+
+def _leaving_sort_key(item, sort, reverse=False) -> _LeavingKey:
     """What one Leaving soon row sorts on, and where a missing value goes.
 
     A row the screen could not read at all has no facts to order: it follows
@@ -648,12 +671,12 @@ def _leaving_sort_key(item, sort, reverse=False):
     still sorts last (a never-played row, the one played longest ago, too).
     Score reads the IMDb score, else the TMDB score, best first.
     """
-    title = (0, item.title, item.media_item_id, item.id)
+    title = (item.title, item.media_item_id, item.id)
     sign = -1 if reverse else 1
     if item.unreadable:
-        return (1, 0, 0, 0.0, *title)
+        return _LeavingKey(1, 0, 0, 0.0, *title)
     if sort == 'size':
-        return (0, 0, 0, -sign * item.size_bytes, *title)
+        return _LeavingKey(0, 0, 0, -sign * item.size_bytes, *title)
     if sort in ('age', 'rating', 'score'):
         if sort == 'age':
             value = _moment(item.added_at)
@@ -663,14 +686,14 @@ def _leaving_sort_key(item, sort, reverse=False):
             value = item.imdb_rating if item.imdb_rating is not None else item.tmdb_rating
             # The best score first: the natural direction is descending.
             value = None if value is None else -value
-        return (0, 0, value is None, 0.0 if value is None else sign * value, *title)
+        return _LeavingKey(0, 0, value is None, 0.0 if value is None else sign * value, *title)
     never_played = item.last_played_at is None
     reference = _moment(item.added_at if never_played else item.last_played_at)
     if reverse:
-        return (0, 1 if never_played else 0, reference is None,
-                0.0 if reference is None else -reference, *title)
-    return (0, 0 if never_played else 1, 0,
-            0.0 if reference is None else reference, *title)
+        return _LeavingKey(0, 1 if never_played else 0, reference is None,
+                           0.0 if reference is None else -reference, *title)
+    return _LeavingKey(0, 0 if never_played else 1, 0,
+                       0.0 if reference is None else reference, *title)
 
 
 # Recent means the last 30 days, bounded to 50 rows; History retains all. The
@@ -1394,11 +1417,11 @@ def _leaving_by_type(leaving: LeavingView, type_, library=None) -> LeavingView:
     """The open removals of one type (#176) and one library (#183), with the
     count of every type within the library and of every library within the type.
 
-    An extra version is a movie's: the Movies filter keeps it. An unreadable
-    request has no type and no library, so only All shows it.
+    The units each type keeps come from one table (#181): an extra version is
+    a movie's, so the Movies filter keeps it. An unreadable request has no
+    type and no library, so only All shows it.
     """
-    units = {name: (*scan_rows.TYPE_UNITS[name], *(('version',) if name == 'movie' else ()))
-             for name in scan_rows.TYPE_UNITS}
+    units = scan_rows.LEAVING_TYPE_UNITS
     chosen = scan_rows.active_type(type_)
     chosen_library = library if library and library != 'all' else 'all'
 

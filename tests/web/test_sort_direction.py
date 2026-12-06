@@ -17,8 +17,9 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from almali_library_curator.i18n import load_catalogs, translate
-import test_sort_lists as base
-from test_sort_lists import ITEMS, active_sort, page, sort_hrefs, sort_nav, titles
+from almali_library_curator.scan import rows as scan_rows
+import sort_seeding as seeding
+from test_sort_lists import active_sort, page, sort_hrefs, sort_nav, titles
 
 # IMDb first, else TMDB: Beta 9.0 (TMDB), Alpha 8.0, Gamma 6.5 (IMDb beats
 # its TMDB 9.9), Delta has neither.
@@ -47,40 +48,26 @@ REVERSE_LINK = re.compile(r'<a class="btn sort-reverse[^"]*" href="([^"]+)"([^>]
 
 
 def with_scores(conn, identifiers):
+    """The scores the score sort reads, on the items Leaving soon builds from."""
     for title, (imdb, tmdb) in SCORES.items():
         conn.execute('UPDATE media_items SET imdb_rating = ?, tmdb_rating = ? WHERE id = ?',
                      (imdb, tmdb, identifiers[title]))
     conn.commit()
 
 
+def score_row(row, title):
+    """The same scores on the published cache row the lists read."""
+    row['imdb_rating'], row['tmdb_rating'] = SCORES[title]
+
+
 def publish(conn, protected=False):
-    identifiers = base.seed_items(conn)
+    identifiers = seeding.publish(conn, protected=protected, decorate=score_row)
     with_scores(conn, identifiers)
-    rows = []
-    for title, size, _added, rating, played in ITEMS:
-        row = base.display_row(identifiers[title], title, size, rating, played,
-                               protected=protected)
-        row['imdb_rating'], row['tmdb_rating'] = SCORES[title]
-        rows.append(row)
-    report = json.dumps({
-        'sync': {'status': 'finished'}, 'enrichment': {'status': 'finished'},
-        'detection': {'status': 'finished', 'counts': {
-            'candidates': 0 if protected else len(rows),
-            'protected': len(rows) if protected else 0,
-            'candidate_rows': [] if protected else rows,
-            'protected_rows': rows if protected else []}},
-        'recheck': {'status': 'finished'}, 'deletion': {'status': 'finished'},
-    })
-    conn.execute(
-        "INSERT INTO scan_runs (started_at, finished_at, status, mode, trigger,"
-        " candidates_found, report) VALUES (?, ?, 'finished', 'dry_run', 'manual', ?, ?)",
-        (base.NOW.isoformat(), base.NOW.isoformat(), 0 if protected else len(rows), report))
-    conn.commit()
     return identifiers
 
 
 def publish_leaving(conn):
-    identifiers = base.publish_leaving(conn)
+    identifiers = seeding.publish_leaving(conn)
     with_scores(conn, identifiers)
     return identifiers
 
@@ -156,6 +143,27 @@ def test_any_other_reverse_value_keeps_the_sort_direction(app, conn, client, val
 
     assert response.status_code == 200
     assert titles(response.get_data(as_text=True)) == EXPECTED['score']
+
+
+# -- how the current order breaks its ties (#181) -------------------------------
+
+def test_the_due_order_breaks_its_ties_by_the_request_id_in_both_directions(app, conn, client):
+    """#181 R3-DUE-TIES: rows due at the same instant are read in marking order.
+
+    Beta and Gamma are due the same day, Beta marked first, and Alpha is due
+    later: the soonest deletion first keeps the marking order, and the
+    reverse button flips the whole reading, ties included.
+    """
+    identifiers = seeding.seed_items(conn)
+    seeding.open_request(conn, identifiers['Beta'], 3)
+    seeding.open_request(conn, identifiers['Gamma'], 3)
+    seeding.open_request(conn, identifiers['Alpha'], 10)
+
+    natural = page(client, tab='leaving_soon').get_data(as_text=True)
+    flipped = page(client, tab='leaving_soon', reverse=1).get_data(as_text=True)
+
+    assert titles(natural) == ['Beta', 'Gamma', 'Alpha']
+    assert titles(flipped) == ['Alpha', 'Gamma', 'Beta']
 
 
 # -- the reverse button ----------------------------------------------------------
@@ -238,7 +246,7 @@ def test_the_tabs_and_filters_keep_the_reversed_order(app, conn, client):
 
 def test_the_pager_keeps_the_reversed_order(app, conn, client):
     publish(conn)
-    rows = [base.display_row(1000 + index, f'Extra {index:02d}', 100 + index, 5.0, None)
+    rows = [seeding.display_row(1000 + index, f'Extra {index:02d}', 100 + index, 5.0, None)
             for index in range(56)]
     report = json.loads(conn.execute('SELECT report FROM scan_runs').fetchone()[0])
     report['detection']['counts']['candidate_rows'].extend(rows)
@@ -286,6 +294,48 @@ def test_a_posted_unknown_reverse_is_dropped_from_the_redirect(app, conn, client
 
     assert response.status_code == 303
     assert 'reverse=' not in response.headers['Location']
+
+
+# -- the two SQL order tables (#181) ---------------------------------------------
+
+#: Every order the cache rows are read with, spelled out: the sort bar asks
+#: for the first table and the reverse button for the second (#134, #177).
+#: Both are pinned, so a new sort, or a change of direction, has to be made
+#: on purpose in both places and is seen in review.
+PINNED_SQL_ORDERS = {
+    'size': 'r.size_bytes DESC, r.title, r.media_item_id',
+    'age': 'media.added_at IS NULL, media.added_at, r.title, r.media_item_id',
+    'rating': 'r.rating IS NULL, r.rating, r.title, r.media_item_id',
+    'unplayed': ('(r.last_played_at IS NULL) DESC,'
+                 ' COALESCE(r.last_played_at, media.added_at),'
+                 ' r.title, r.media_item_id'),
+    'score': ('COALESCE(r.imdb_rating, r.tmdb_rating) IS NULL,'
+              ' COALESCE(r.imdb_rating, r.tmdb_rating) DESC, r.title, r.media_item_id'),
+}
+PINNED_REVERSED_SQL_ORDERS = {
+    'size': 'r.size_bytes, r.title, r.media_item_id',
+    'age': 'media.added_at IS NULL, media.added_at DESC, r.title, r.media_item_id',
+    'rating': 'r.rating IS NULL, r.rating DESC, r.title, r.media_item_id',
+    'unplayed': ('(r.last_played_at IS NULL),'
+                 ' COALESCE(r.last_played_at, media.added_at) IS NULL,'
+                 ' COALESCE(r.last_played_at, media.added_at) DESC,'
+                 ' r.title, r.media_item_id'),
+    'score': ('COALESCE(r.imdb_rating, r.tmdb_rating) IS NULL,'
+              ' COALESCE(r.imdb_rating, r.tmdb_rating), r.title, r.media_item_id'),
+}
+
+
+def test_the_reversed_orders_hold_every_sort_and_nothing_more():
+    """#181 R3-REVERSED-TABLE: the two tables cannot drift apart."""
+    assert set(scan_rows._SQL_ORDERS) == set(SORTS)
+    assert set(scan_rows._REVERSED_SQL_ORDERS) == set(SORTS)
+
+
+@pytest.mark.parametrize('sort', SORTS)
+def test_each_sort_reads_the_sql_it_always_read(sort):
+    """Characterisation: the order each direction reaches SQLite with."""
+    assert scan_rows._SQL_ORDERS[sort] == PINNED_SQL_ORDERS[sort]
+    assert scan_rows._REVERSED_SQL_ORDERS[sort] == PINNED_REVERSED_SQL_ORDERS[sort]
 
 
 # -- translated ------------------------------------------------------------------

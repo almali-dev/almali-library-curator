@@ -10,7 +10,6 @@ category filter, a tab and a row action all rebuild the same ordered list.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 from html import unescape
 import json
 import re
@@ -20,18 +19,12 @@ import pytest
 
 from almali_library_curator.i18n import load_catalogs, translate
 
-
-NOW = datetime(2026, 11, 20, 6, 0, tzinfo=timezone.utc)
-GB = 1_000_000_000
-
-# Four rows that disagree on every order, plus one missing value per order:
-# no added date (Delta), no rating (Gamma) and no play (Gamma, Delta).
-ITEMS = (
-    # title, size in GB, added_at, rating, last_played_at
-    ('Alpha', 30, '2020-01-01T12:00:00+00:00', 9.0, '2026-11-01T12:00:00+00:00'),
-    ('Beta', 10, '2024-06-01T12:00:00+00:00', 3.0, '2023-01-01T12:00:00+00:00'),
-    ('Gamma', 20, '2022-03-01T12:00:00+00:00', None, None),
-    ('Delta', 40, None, 6.0, None),
+# The four rows are seeded in one module, shared with the type and the
+# direction tests (#181). The names are re-exported here because the tests
+# that read a page import this module alone.
+from sort_seeding import (  # noqa: F401 - re-exported for the other tests
+    GB, ITEMS, NOW, display_row, open_request, publish, publish_leaving,
+    seed_items, seed_library,
 )
 
 EXPECTED = {
@@ -54,94 +47,6 @@ SORT_NAV = re.compile(r'<nav class="category-filters sort-filters"[^>]*>(.*?)</n
 ACTIVE_SORT = re.compile(r'<a class="btn filter-button active" href="([^"]+)"'
                          r'[^>]*aria-current="page"')
 TITLE = re.compile(r'<h3 class="candidate-title">([^<]+)</h3>')
-DUE_OFFSET_DAYS = {'Alpha': 10, 'Beta': 3, 'Gamma': 7, 'Delta': 1}
-
-
-# -- seeding the rows the screen reads ---------------------------------------
-
-def seed_library(conn) -> int:
-    cursor = conn.execute(
-        "INSERT INTO libraries (plex_key, title, section_type, protected)"
-        " VALUES ('1', 'Movies', 'movie', 0)")
-    conn.commit()
-    return int(cursor.lastrowid)
-
-
-def seed_items(conn) -> dict[str, int]:
-    """The four media items, with the dates and ratings the sort reads."""
-    library = seed_library(conn)
-    identifiers = {}
-    for title, size, added, rating, played in ITEMS:
-        cursor = conn.execute(
-            'INSERT INTO media_items (library_id, plex_rating_key, title, item_type,'
-            ' added_at, last_played_at, rating, rating_source, file_size_bytes, disk)'
-            ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            (library, f'key-{title}', title, 'movie', added, played, rating,
-             'Plex' if rating is not None else None, size * GB, 'disk1'))
-        identifiers[title] = int(cursor.lastrowid)
-    conn.commit()
-    return identifiers
-
-
-def display_row(identifier, title, size, rating, played, *, protected=False) -> dict:
-    categories = ['stalled_series'] if title == 'Beta' else ['never_watched']
-    row = dict(media_item_id=identifier, title=title, unit='movie', seasons=[],
-               type_badge='MOVIE', categories=categories, reasons=['A reason.'],
-               reason='A reason.', size_bytes=size * GB, disk='disk1', rating=rating,
-               rating_source='Plex' if rating is not None else None,
-               last_played_at=played)
-    if protected:
-        row.update(protection_kind='keep_forever', protection_reason='Kept for ever.',
-                   protection_reason_parts=[])
-    return row
-
-
-def publish(conn, protected=False):
-    """Publish the four rows through the scan cache the screen reads."""
-    identifiers = seed_items(conn)
-    rows = [display_row(identifiers[title], title, size, rating, played,
-                        protected=protected)
-            for title, size, _added, rating, played in ITEMS]
-    report = json.dumps({
-        'sync': {'status': 'finished'}, 'enrichment': {'status': 'finished'},
-        'detection': {'status': 'finished', 'counts': {
-            'candidates': 0 if protected else len(rows),
-            'protected': len(rows) if protected else 0,
-            'candidate_rows': [] if protected else rows,
-            'protected_rows': rows if protected else []}},
-        'recheck': {'status': 'finished'}, 'deletion': {'status': 'finished'},
-    })
-    conn.execute(
-        "INSERT INTO scan_runs (started_at, finished_at, status, mode, trigger,"
-        " candidates_found, report) VALUES (?, ?, 'finished', 'dry_run', 'manual', ?, ?)",
-        (NOW.isoformat(), NOW.isoformat(), 0 if protected else len(rows), report))
-    conn.commit()
-    return identifiers
-
-
-def open_request(conn, media_item_id: int, days: int) -> None:
-    """One open removal, due ``days`` from the frozen now.
-
-    The scope carrier is the candidates row the lifecycle engine reads, so
-    the Leaving soon screen builds the row exactly as a marked one.
-    """
-    facts = json.dumps({'unit': 'movie', 'seasons': []})
-    candidate = conn.execute(
-        "INSERT INTO candidates (media_item_id, category, reason, facts)"
-        " VALUES (?, 'never_watched', 'A reason.', ?)", (media_item_id, facts)).lastrowid
-    due = (NOW + timedelta(days=days)).isoformat()
-    conn.execute(
-        'INSERT INTO removal_requests (media_item_id, candidate_id, category, reason,'
-        ' grace_days, due_at, marked_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        (media_item_id, candidate, 'never_watched', 'A reason.', 14, due, NOW.isoformat()))
-    conn.commit()
-
-
-def publish_leaving(conn) -> dict[str, int]:
-    identifiers = seed_items(conn)
-    for title, media_item_id in identifiers.items():
-        open_request(conn, media_item_id, DUE_OFFSET_DAYS[title])
-    return identifiers
 
 
 # -- reading the rendered page -----------------------------------------------

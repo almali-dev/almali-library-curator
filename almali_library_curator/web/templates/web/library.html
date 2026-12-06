@@ -1,5 +1,5 @@
 {% extends "web/_layout.html" %}
-{% from 'macros/ui.html' import icon, summary_card, tab_bar, category_filters, sort_filters, candidate_row, row_actions, state_badge, empty_state, redownload_warning, pager, poster, imdb_link, card_meta, score_group, type_badge, scope_line with context %}
+{% from 'macros/ui.html' import icon, summary_card, tab_bar, category_filters, type_filters, sort_filters, candidate_row, row_actions, state_badge, empty_state, redownload_warning, pager, poster, imdb_link, card_meta, score_group, type_badge, scope_line with context %}
 {% from 'web/_scan_status.html' import scan_status with context %}
 {% from 'web/_checklist.html' import setup_checklist with context %}
 
@@ -66,14 +66,14 @@
   <h2 class="visually-hidden">{{ t('nav.leaving_soon' if model.tab == 'leaving_soon' else 'nav.protected' if model.tab == 'protected' else 'nav.candidates') }}</h2>
 
   {# #176: the type filter of the list shown, combined with its category and
-     its sort, with a count per type. #}
+     its sort, with a count per type. #181: drawn by its own macro. #}
   {% macro type_buttons(tab, counts, active, extra={}) -%}
     {% set types = [] %}
     {% for id in library_types %}
       {% set ignored = types.append(dict(id=id, label_key='type.' ~ id, count=counts.get(id, 0),
                                          href=url_for('web.library', tab=tab, lang=locale, **query_args(extra, type_args(id), library_args(library_filter), reverse_args(reverse))))) %}
     {% endfor %}
-    {{ category_filters(types, active, 'type.label', 'type-filters') }}
+    {{ type_filters(types, active) }}
   {%- endmacro %}
 
   {# #183: the curated Plex libraries, with a count each, combined with the

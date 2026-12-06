@@ -45,7 +45,15 @@ DEFAULT_SORT = 'size'
 #: keeps: a whole series and a seasons row are told apart, as on the cards.
 TYPES = ('all', 'movie', 'series', 'seasons')
 DEFAULT_TYPE = 'all'
-TYPE_UNITS = {'movie': ('movie',), 'series': ('series',), 'seasons': ('seasons',)}
+TYPE_UNITS = {'movie': (Unit.MOVIE.value,), 'series': (Unit.SERIES.value,),
+              'seasons': (Unit.SEASONS.value,)}
+
+#: #133/#176: the same rule, for the Leaving soon screen, where a removal may
+#: keep one extra version of a movie and delete the others: that is still a
+#: movie removal, so the Movies filter keeps those requests too. Built on
+#: :data:`TYPE_UNITS`, so the two screens can never disagree.
+LEAVING_TYPE_UNITS = dict(TYPE_UNITS)
+LEAVING_TYPE_UNITS['movie'] += (Unit.VERSION.value,)
 
 #: The SQL order of every sort key (#134), starting with the published order:
 #: largest first, then by title and item id, so the pages of two requests
@@ -71,7 +79,11 @@ _SQL_ORDERS = {
 
 #: #177: every order reversed. An unknown value still sorts last (a
 #: never-played row is the one played longest ago, so it goes last too), and
-#: the title and the item id stay ascending so the pages still agree.
+#: the title and the item id stay ascending so the pages still agree. #181:
+#: the flip is not one rule (an order may carry a nullable value, and time
+#: without plays reads two dates), so the table is written out; tests/web/
+#: test_sort_direction.py holds both tables to the same sorts and pins the
+#: SQL every one of them reads.
 _REVERSED_SQL_ORDERS = {
     'size': 'r.size_bytes, r.title, r.media_item_id',
     'age': 'media.added_at IS NULL, media.added_at DESC, r.title, r.media_item_id',
