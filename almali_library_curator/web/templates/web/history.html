@@ -37,7 +37,9 @@
       <div class="candidate-description candidate-line">
         {{ poster(event.media_item_id, event.has_poster) }}
         <div class="candidate-line-text">
-          {{ state_badge('removal_failed' if event.outcome == 'failed' else event.outcome) }}
+          {# S9 (#236): the state badge sits in a badge row, like every card:
+             the text column is a flex column and would stretch it. #}
+          <div class="card-badges">{{ state_badge('removal_failed' if event.outcome == 'failed' else event.outcome) }}</div>
           <h3 class="candidate-title">{{ event.title }}</h3>
           {{ imdb_link(event.imdb_url, event.title, event.imdb_rating, event.tmdb_url, event.tmdb_rating) }}
           {# #47: the view already rendered it in the reader's language. #}

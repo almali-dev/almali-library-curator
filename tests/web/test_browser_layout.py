@@ -632,3 +632,68 @@ def test_the_desktop_top_bar_keeps_about_and_sign_out(chromium, demo_server):
     assert measured["menuVisible"] is False, measured
     for name in ("headerAbout", "headerLogout"):
         assert measured[name]["width"] >= TARGET and measured[name]["height"] >= TARGET, (name, measured)
+
+
+# -- S9 (#236 AUD-016): the other screens above 320 px -----------------------
+
+# The audit measured every screen at 320 px, but 390 and 768 px only on the
+# Library screen. These are the three densest screens outside it: Duplicates
+# (posters, two lists of copies), Leaving soon (open and cancelled rows) and
+# History (a paged table of every outcome).
+WIDE_SCREENS = {
+    "duplicates": "/duplicates",
+    "leaving_soon": "/?tab=leaving_soon",
+    "history": "/history",
+}
+
+# A badge is stretched when it fills the card's text column: the column is a
+# flex column (hud.css .candidate-line-text), so a badge that is its direct
+# child grows to the whole width of the card. The badge of a wrapped row hugs
+# its own text.
+STRETCHED_BADGES = """
+() => {
+  const stretched = [];
+  for (const row of document.querySelectorAll('.candidate-row, .duplicate-group')) {
+    const column = row.querySelector('.candidate-line-text');
+    if (!column) continue;
+    const width = column.getBoundingClientRect().width;
+    for (const badge of row.querySelectorAll('.badge')) {
+      const box = badge.getBoundingClientRect();
+      if (box.width >= width - 4) {
+        stretched.push(`${row.className.split(' ')[0]} "${
+          (badge.textContent || '').trim().replace(/\\s+/g, ' ')
+        }" ${Math.round(box.width)}/${Math.round(width)}`);
+      }
+    }
+  }
+  return stretched;
+}
+"""
+
+
+# The cards whose badges this change wraps: the two the audit's screenshot
+# check named, and the History rows, which carried the same defect and were
+# wrapped in the same change.
+BADGE_SCREENS = {"duplicates", "leaving_soon", "history"}
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+@pytest.mark.parametrize("width,height", ((390, 844), (768, 1024)))
+def test_the_other_screens_fit_390_and_768px_with_44px_targets(
+        chromium, demo_server, width, height, locale):
+    """S9: two widths the audit only measured on the Library screen."""
+    context, page = signed_in_page(chromium, demo_server, width, height)
+    try:
+        for screen, path in WIDE_SCREENS.items():
+            separator = "&" if "?" in path else "?"
+            response = page.goto(f"{demo_server}{path}{separator}lang={locale}")
+            assert response.status == 200, (screen, response.status)
+            page.evaluate("document.fonts.ready")
+            measured = page.evaluate(MEASURE)
+            assert measured["scrollWidth"] <= width, (screen, measured)
+            assert measured["small"] == [], (screen, measured)
+            if screen in BADGE_SCREENS:
+                stretched = page.evaluate(STRETCHED_BADGES)
+                assert stretched == [], (screen, stretched)
+    finally:
+        context.close()

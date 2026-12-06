@@ -158,7 +158,9 @@
 
 {# #190: every rating in one group with one chip format: the rating Plex
    stored (with the source it came from, or a dash when there is none) beside
-   the IMDb and TMDB buttons. ``show_plex`` is false where no rating is read. #}
+   the IMDb and TMDB buttons. ``show_plex`` is false where no rating is read.
+   ``title`` reaches only the accessible name and the tooltip of the IMDb and
+   TMDB buttons (S11 #192: the visible text never uses it). #}
 {% macro score_group(title, rating=none, rating_source=none, imdb_url=none, imdb_rating=none, tmdb_url=none, tmdb_rating=none, show_plex=true) -%}
   <div class="score-group" role="group" aria-label="{{ t('item.scores') }}">
     {% if show_plex %}
