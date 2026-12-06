@@ -25,6 +25,7 @@ from almali_library_curator.lifecycle.deletion import shared_use_for_scope
 from almali_library_curator.lifecycle.engine import cancel_reason_text
 from almali_library_curator.lifecycle.safety import kill_switch_enabled
 from almali_library_curator.plex import auth
+from almali_library_curator.ratings import as_rating
 from almali_library_curator.scan import last_scan
 from almali_library_curator.scan import rows as scan_rows
 from almali_library_curator.scan.snapshot import disk_labels
@@ -283,6 +284,12 @@ def _would(run) -> bool:
     return bool(run and run['mode'] == 'dry_run')
 
 
+#: The three rating columns of a stored row: the Plex chip's number and the
+#: two scores Plex sent (#162). #192 R3-4: every reader turns them into a
+#: score or nothing before a card sees them.
+_RATING_COLUMNS = ('rating', 'imdb_rating', 'tmdb_rating')
+
+
 def _page_size(per_page) -> int:
     """The page size of a request, bounded so no URL can ask for everything."""
     try:
@@ -293,7 +300,14 @@ def _page_size(per_page) -> int:
 
 
 def _item(row):
-    """One cache row as the view model the page renders (#48)."""
+    """One cache row as the view model the page renders (#48).
+
+    #192 R3-4: the rating columns are read through the one rule that says
+    what a score is, so a value an earlier version stored that is not a
+    score never reaches the card as it came.
+    """
+    row = {**row, **{name: as_rating(row.get(name))
+                     for name in _RATING_COLUMNS}}
     try:
         return ItemView(**row)
     except (KeyError, TypeError, ValueError):
@@ -596,7 +610,7 @@ def _leaving_item(conn, request, clock, locale, *, item, episodes, versions=None
                            request.seasons, request.last_error),
                        # #134: the facts its own sort orders read, from the item.
                        added_at=item['added_at'] if item else None,
-                       rating=item['rating'] if item else None,
+                       rating=as_rating(item['rating']) if item else None,
                        last_played_at=item['last_played_at'] if item else None,
                        # #139: the poster of the item the request belongs to.
                        thumb=item['thumb'] if item else None,
@@ -606,8 +620,9 @@ def _leaving_item(conn, request, clock, locale, *, item, episodes, versions=None
                        imdb_url=(imdb_url(item['imdb_id'], item['title'], item['year'])
                                  if item else None),
                        # #162: the scores Plex sent and the Rotten Tomatoes search.
-                       imdb_rating=item['imdb_rating'] if item else None,
-                       tmdb_rating=item['tmdb_rating'] if item else None,
+                       # #192 R3-4: only a real score reaches the card.
+                       imdb_rating=as_rating(item['imdb_rating']) if item else None,
+                       tmdb_rating=as_rating(item['tmdb_rating']) if item else None,
                        tmdb_url=tmdb_url(item['title']) if item else None,
                        library_title=item['library_title'] if item else None,
                        year=item['year'] if item else None,
@@ -861,9 +876,10 @@ def _event_view(conn, row, locale):
         (item['title'] if item is not None else None) or values['title'],
         item['year'] if item is not None else None)
     # #162: the scores of the item, and the Rotten Tomatoes search for its
-    # title (or the event's stored title when the item is gone).
-    values['imdb_rating'] = item['imdb_rating'] if item is not None else None
-    values['tmdb_rating'] = item['tmdb_rating'] if item is not None else None
+    # title (or the event's stored title when the item is gone). #192 R3-4:
+    # a value that is not a score reaches the card as no score at all.
+    values['imdb_rating'] = as_rating(item['imdb_rating']) if item is not None else None
+    values['tmdb_rating'] = as_rating(item['tmdb_rating']) if item is not None else None
     values['tmdb_url'] = tmdb_url((item['title'] if item is not None else None) or values['title'])
     return EventView(**values)
 
@@ -1610,7 +1626,10 @@ def _duplicate_group(title, item_type, copies, *, media_item_id=0, thumb=None,
     return DuplicateGroup(title, item_type, copies,
                           sum(copy.size_bytes or 0 for copy in copies),
                           media_item_id, thumb, imdb_url,
-                          imdb_rating=imdb_rating, tmdb_rating=tmdb_rating, tmdb_url=tmdb_url)
+                          # #192 R3-4: only a real score reaches the card.
+                          imdb_rating=as_rating(imdb_rating),
+                          tmdb_rating=as_rating(tmdb_rating),
+                          tmdb_url=tmdb_url)
 
 
 def _largest_first(groups) -> list[DuplicateGroup]:

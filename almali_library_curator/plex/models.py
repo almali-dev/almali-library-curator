@@ -6,12 +6,40 @@ the database.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationInfo
+
+from almali_library_curator.ratings import as_rating
+
+logger = logging.getLogger(__name__)
 
 # An item counts as watched when it was played past 90% of its duration.
 WATCHED_RATIO = 0.9
+
+
+def _score_field(value: object, info: ValidationInfo) -> float | None:
+    """One score field as the one rule reads it, or ``None`` (#192 R3-4).
+
+    Owner, verbatim: "3. rebutjar-la". A value that is not a finite number
+    inside the 0-10 scale is no rating, exactly as a missing one, so a
+    section read never aborts on one. The refusal is reported once, at
+    debug, with the field it came from, and never as a warning a scan would
+    repeat for the owner.
+    """
+    rating = as_rating(value)
+    if rating is None and value is not None:
+        logger.debug("plex_payload_score_refused",
+                     extra={"field": info.field_name,
+                            "rating_key": info.data.get("ratingKey"),
+                            "value": repr(value)})
+    return rating
+
+
+#: A score Plex sends, read by :func:`_score_field`.
+Score = Annotated[float | None, BeforeValidator(_score_field)]
 
 
 class PlexSection(BaseModel):
@@ -119,7 +147,7 @@ class PlexRating(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     image: str | None = None
-    value: float | None = None
+    value: Score = None
     type: str | None = None
 
 
@@ -144,10 +172,10 @@ class PlexMetadata(BaseModel):
     addedAt: int | None = None
     lastViewedAt: int | None = None
     viewedAt: int | None = None
-    rating: float | None = None
+    rating: Score = None
     # #128: many TV and anime items under the new Plex agents carry only the
     # audience rating. It is the fallback when the critic ``rating`` is absent.
-    audienceRating: float | None = None
+    audienceRating: Score = None
     # #162: which source each of the two numbers came from, and every score
     # the new agents send, so the IMDb score and the Tomatometer are kept.
     ratingImage: str | None = None

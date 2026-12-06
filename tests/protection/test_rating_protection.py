@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from almali_library_curator.detection.models import Unit
 from almali_library_curator.protection import ProtectionEngine, ProtectionKind
 
@@ -46,6 +48,28 @@ def test_unknown_rating_is_not_protected(conn):
 
     engine = ProtectionEngine(conn, settings=default_settings())
     assert engine.protection_for(candidate) is None
+
+
+@pytest.mark.parametrize("rating", ["N/A", "", "nan", "inf", "11", "-1"])
+def test_a_stored_value_that_is_not_a_score_is_not_protected(conn, rating):
+    """#192 R3-4: the owner's rule is "reject it", never "fail the scan".
+
+    An upgraded database can still hold text or an out-of-range number in
+    ``media_items.rating``. It is no rating, exactly as a missing one, so it
+    protects nothing and the pass still finishes.
+    """
+    candidate = rating_scenario(conn, rating)
+
+    engine = ProtectionEngine(conn, settings=default_settings())
+    assert engine.protection_for(candidate) is None
+    assert engine.protect([candidate]).candidates == (candidate,)
+
+
+def test_a_stored_score_on_the_scale_is_protected_as_before(conn):
+    candidate = rating_scenario(conn, 8.7)
+
+    engine = ProtectionEngine(conn, settings=default_settings())
+    assert engine.protection_for(candidate).kind is ProtectionKind.RATING
 
 
 def test_a_seasons_candidate_is_protected_by_its_rating(conn):

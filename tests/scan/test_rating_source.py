@@ -48,3 +48,36 @@ def test_the_label_names_the_real_source_or_nothing(
                       candidate_rating=candidate_rating)
 
     assert stored["rating_source"] == expected
+
+
+# -- #192 R3-4: a stored value that is not a score is read as no score -------
+
+@pytest.mark.parametrize("value", ["N/A", "", "nan", "inf", 11, -1])
+def test_a_stored_value_that_is_not_a_score_is_published_as_no_score(conn, value):
+    """A row an earlier version stored is read as no rating, never as it came.
+
+    The same rule the card applies: none, so the row sorts with the unknowns
+    at the next scan and its card shows no score, exactly as a missing one.
+    """
+    stored = snapshot(conn, item_rating=value, rating_source="plex",
+                      candidate_rating=value)
+
+    assert (stored["rating"], stored["rating_source"]) == (None, None)
+
+
+def test_stored_item_scores_that_are_not_scores_are_published_as_none(conn):
+    library = seed_library(conn, "1", "Movies")
+    item = seed_item(conn, library, "100", "Tenet", rating=7.0)
+    conn.execute("UPDATE media_items SET imdb_rating = 'N/A', tmdb_rating = 11"
+                 " WHERE id = ?", (item,))
+    conn.commit()
+
+    stored = candidate_snapshot(conn, make_candidate(item, "100", "Tenet", rating=7.0))
+
+    assert (stored["imdb_rating"], stored["tmdb_rating"]) == (None, None)
+
+
+def test_a_stored_score_on_the_scale_is_published_as_before(conn):
+    stored = snapshot(conn, item_rating=8.7, rating_source="plex", candidate_rating=8.7)
+
+    assert (stored["rating"], stored["rating_source"]) == (8.7, "Plex")

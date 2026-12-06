@@ -117,6 +117,18 @@
   {% endif %}
 {%- endmacro %}
 
+{# #192 R3-4: a score is only ever a finite number inside the 0-10 scale.
+   Anything else ("N/A", a non-finite number, a number outside the scale, a
+   boolean) is no score at all: the card renders none, never the stored value
+   as it came. A number in text form ("8.4") is read as its number, exactly
+   as the app's own ``as_rating`` does on the way in. Owner, verbatim:
+   "3. rebutjar-la". #}
+{% macro score_text(value) -%}
+  {%- set number = value|float(none) if value is string else value -%}
+  {%- if number is number and number is not sameas true and number is not sameas false
+        and number == number and 0 <= number <= 10 -%}{{ '%.1f'|format(number) }}{%- endif -%}
+{%- endmacro %}
+
 {# #153: the item's IMDb page, or a search for it when no id is stored. The
    address is built by the app (``almali_library_curator.imdb``), never by the
    template and never from a stored value directly, so a card can only ever
@@ -125,20 +137,23 @@
 {% macro imdb_link(url, title, rating=none, tmdb=none, tmdb_rating=none) -%}
   {# #153/#162: the yellow IMDb button with the IMDb score inside when Plex
      sent one, and the TMDB button with the TMDB score (the owner chose TMDB
-     over Rotten Tomatoes). Only an address the app builds is ever an href. #}
+     over Rotten Tomatoes). Only an address the app builds is ever an href.
+     #192 R3-4: only a number inside the scale is a score. #}
   {% set href = safe_imdb_url(url) %}
   {% set tmdb_href = safe_tmdb_url(tmdb) %}
+  {% set imdb_score = score_text(rating) %}
+  {% set tmdb_score = score_text(tmdb_rating) %}
   {% if href or tmdb_href %}
     <span class="score-links">
       {% if href %}
-        {% set label = t('item.imdb.open_rated', title=title, score='%.1f'|format(rating)) if rating is not none else t('item.imdb.open', title=title) %}
+        {% set label = t('item.imdb.open_rated', title=title, score=imdb_score) if imdb_score else t('item.imdb.open', title=title) %}
         <a class="score-link score-link--imdb" href="{{ href }}" target="_blank" rel="noopener noreferrer"
-           aria-label="{{ label }}" title="{{ label }}"><span class="score-badge"><img class="imdb-logo" src="{{ asset_url('imdb-logo.svg') }}" alt="" width="32" height="16">{% if rating is not none %}<span class="score-value">{{ '%.1f'|format(rating) }}</span>{% endif %}</span></a>
+           aria-label="{{ label }}" title="{{ label }}"><span class="score-badge"><img class="imdb-logo" src="{{ asset_url('imdb-logo.svg') }}" alt="" width="32" height="16">{% if imdb_score %}<span class="score-value">{{ imdb_score }}</span>{% endif %}</span></a>
       {% endif %}
       {% if tmdb_href %}
-        {% set tmdb_label = t('item.tmdb.open_rated', title=title, score='%.1f'|format(tmdb_rating)) if tmdb_rating is not none else t('item.tmdb.open', title=title) %}
+        {% set tmdb_label = t('item.tmdb.open_rated', title=title, score=tmdb_score) if tmdb_score else t('item.tmdb.open', title=title) %}
         <a class="score-link score-link--tmdb" href="{{ tmdb_href }}" target="_blank" rel="noopener noreferrer"
-           aria-label="{{ tmdb_label }}" title="{{ tmdb_label }}"><span class="score-badge"><img class="tmdb-logo" src="{{ asset_url('tmdb-logo.svg') }}" alt="" width="36" height="16">{% if tmdb_rating is not none %}<span class="score-value">{{ '%.1f'|format(tmdb_rating) }}</span>{% endif %}</span></a>
+           aria-label="{{ tmdb_label }}" title="{{ tmdb_label }}"><span class="score-badge"><img class="tmdb-logo" src="{{ asset_url('tmdb-logo.svg') }}" alt="" width="36" height="16">{% if tmdb_score %}<span class="score-value">{{ tmdb_score }}</span>{% endif %}</span></a>
       {% endif %}
     </span>
   {% endif %}
@@ -162,8 +177,10 @@
 {% macro score_group(title, rating=none, rating_source=none, imdb_url=none, imdb_rating=none, tmdb_url=none, tmdb_rating=none, show_plex=true) -%}
   <div class="score-group" role="group" aria-label="{{ t('item.scores') }}">
     {% if show_plex %}
-      {% if rating is not none %}
-        {% set score = '%.1f'|format(rating) if rating is number else rating %}
+      {# #192 R3-4: a stored value that is not a score shows the same dash as
+         a missing rating, never the value as it came. #}
+      {% set score = score_text(rating) %}
+      {% if score %}
         <span class="score-item"><span class="score-badge score-badge--plex" role="img" aria-label="{{ t('item.rating_plex', score=score, source=rating_source or t('item.score_plex')) }}">{{ icon('star') }}<span class="score-source">{{ rating_source or t('item.score_plex') }}</span> <span class="score-value">{{ score }}</span></span>
         </span>
       {% else %}

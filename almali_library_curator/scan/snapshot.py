@@ -3,6 +3,7 @@ import json
 
 from almali_library_curator.detection.models import Unit
 from almali_library_curator.imdb import imdb_url
+from almali_library_curator.ratings import as_rating
 from almali_library_curator.tmdb_links import tmdb_url
 
 #: #148 S5: how many ids one lookup statement carries, so a scan of any size
@@ -31,16 +32,19 @@ def _rating_source(item, rating):
     rating, the Plex audience rating when the setting chose it, or a stored
     value an earlier version wrote. With no stored number, or when the shown
     number is higher than the stored one (the ``highest`` setting let TMDB
-    win), the rating came from the TMDB fallback.
+    win), the rating came from the TMDB fallback. ``rating`` arrives already
+    read by :func:`~almali_library_curator.scan.rows.as_rating`, so a stored
+    value that is not a score names no source either (#192 R3-4).
     """
     if rating is None:
         return None
-    if item is None or item['rating'] is None or rating > item['rating']:
+    stored = as_rating(item['rating']) if item is not None else None
+    if stored is None or rating > stored:
         return 'TMDB'
-    stored = item['rating_source']
-    if not stored:
+    source = item['rating_source']
+    if not source:
         return 'Plex'
-    return {'plex': 'Plex', 'plex_audience': 'Plex audience'}.get(stored, stored)
+    return {'plex': 'Plex', 'plex_audience': 'Plex audience'}.get(source, source)
 
 
 def candidate_snapshot(conn, candidate):
@@ -127,7 +131,12 @@ def _scope_disk(item, unit, seasons, disks):
 
 def _candidate_row(candidate, item, disks):
     """The display row of one candidate, built from the batch's own facts."""
-    source = _rating_source(item, candidate.rating)
+    # #192 R3-4: a candidate an earlier version stored with text, or with a
+    # number no score can be, is published as no rating at all.
+    rating = as_rating(candidate.rating)
+    source = _rating_source(item, rating)
+    scores = ((as_rating(item['imdb_rating']), as_rating(item['tmdb_rating']))
+              if item else (None, None))
     return {
         'media_item_id': candidate.media_item_id, 'unit': candidate.unit.value,
         'seasons': list(candidate.seasons), 'title': candidate.title,
@@ -139,7 +148,7 @@ def _candidate_row(candidate, item, disks):
         'reason_parts': [dict(part) for part in candidate.reason_parts],
         'size_bytes': candidate.size_bytes,
         'disk': _scope_disk(item, candidate.unit, candidate.seasons, disks),
-        'rating': candidate.rating, 'rating_source': source,
+        'rating': rating, 'rating_source': source,
         # #48: the last activity the row was measured with, kept beside the
         # other display facts so the Library's cache carries it too.
         'last_played_at': item['last_played_at'] if item else None,
@@ -156,8 +165,8 @@ def _candidate_row(candidate, item, disks):
                      if item else None),
         # #162: the scores Plex sent for the item (a seasons row carries its
         # series'), and the Rotten Tomatoes search for the item's own title.
-        'imdb_rating': item['imdb_rating'] if item else None,
-        'tmdb_rating': item['tmdb_rating'] if item else None,
+        'imdb_rating': scores[0],
+        'tmdb_rating': scores[1],
         'tmdb_url': tmdb_url(item['title']) if item else None,
     }
 

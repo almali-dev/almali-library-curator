@@ -9,6 +9,28 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- A score that is not a number is no longer stored, shown or ordered as if it
+  were one (#192 R3-4; owner, verbatim: "3. rebutjar-la"). Plex's critic and
+  audience ratings and the IMDb and TMDB scores Plex sends are read as a finite
+  number inside the 0-10 scale — in the payload models, so a section read no
+  longer aborts on one — and anything else — `"N/A"`, an empty string, `nan`,
+  `inf`, a number outside the scale — is refused: no number and no source are
+  stored, exactly as for a missing rating, so the card shows the same dash as
+  for one and the rating and score orders sort the row with the unknowns.
+  Detection and the high-rating protection read the stored column through the
+  same rule, so a value an earlier version wrote is no rating there too instead
+  of stopping a scan. A refusal is a debug line — the payload model names the
+  field, the sync names the item and source — and never a warning. The cards
+  also render only numbers, and the read path reads a stored value as no score,
+  so a row an earlier version already wrote as text or out of range is never
+  shown as it came; that stored row is not rewritten, so until the next scan
+  republishes it from the item, its card shows no score while its place in a
+  rating or score order still comes from the stored column. A non-finite score
+  could not even be published: SQLite's `json_valid` refuses it and the Library
+  then read no rows at all.
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to

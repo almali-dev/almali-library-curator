@@ -14,6 +14,7 @@ import json
 
 from almali_library_curator.detection.models import Category, Unit
 from almali_library_curator import library_scope
+from almali_library_curator.ratings import as_rating
 
 #: The kinds of row the cache holds, one table column each.
 KINDS = ('candidate', 'protected')
@@ -52,6 +53,14 @@ TYPE_UNITS = {'movie': ('movie',), 'series': ('series',), 'seasons': ('seasons',
 #: agree and page 2 continues page 1. ``media_items`` joins the rows only for
 #: the two orders that read a date, because the cache keeps no added date of
 #: its own. Every order ends with the title and the item id.
+#:
+#: The rating and score orders read the stored column as it is (#192 R3-4):
+#: the sync refuses a value that is not a score, so it is stored as NULL and
+#: sorts with the unknowns, and these expressions are what migration 025's
+#: indexes are built on. A value an earlier version stored as text or out of
+#: range is read as no score by :func:`decoded_row` for the card, while its
+#: place in these two orders still comes from the stored column until the next
+#: scan republishes the row.
 _SQL_ORDERS = {
     'size': 'r.size_bytes DESC, r.title, r.media_item_id',
     # A row with no added date sorts last.
@@ -193,6 +202,13 @@ def decoded_row(row) -> dict:
     for name in ('reason_parts', 'protection_reason_parts'):
         values[name] = tuple(part for part in _decoded(values[name])
                              if isinstance(part, dict) and part.get('key'))
+    # #192 R3-4: a row an earlier version stored with text, with a non-finite
+    # number or with one outside the scale is read as no rating, exactly as a
+    # missing one, so it is never rendered as it came. The row itself is not
+    # rewritten: the next scan publishes it from the items, where the sync
+    # already refused the value.
+    for name in ('rating', 'imdb_rating', 'tmdb_rating'):
+        values[name] = as_rating(values[name])
     return values
 
 
