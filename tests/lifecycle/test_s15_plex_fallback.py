@@ -103,7 +103,8 @@ class Scenario:
         return request
 
     @contextmanager
-    def servers(self):
+    def servers(self, **options):
+        """The executor over the three fakes; ``options`` reach its boundaries."""
         with ExitStack() as stack:
             plex = stack.enter_context(FakePlexServer(self.plex))
             radarr = stack.enter_context(FakeRadarrServer(self.radarr))
@@ -120,6 +121,7 @@ class Scenario:
                 sonarr=SonarrClient(sonarr.base_url, self.sonarr.api_key,
                                     rate_limit_per_second=0, max_retries=0)
                 if self.configured["sonarr"] else None,
+                **options,
             )
             yield executor, plex, radarr, sonarr
 

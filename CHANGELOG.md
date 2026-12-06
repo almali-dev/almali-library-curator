@@ -9,6 +9,25 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+Upgrade notes: no migration, no behaviour change.
+
+### Changed
+
+- The dry run and the real run share one removal preflight (#236, AUD-006):
+  the scope, the media-root gate, the per-file pre-stat, the durable "seen at
+  least once" rule and the sharing guard now run in one place, so the preview
+  can no longer promise what the real run refuses. Every refusal code, its
+  order and its side effects are unchanged: the preview still stores nothing
+  and still sends no mutating request, and the real run still records the
+  observations its refusal made for a later attempt.
+
+### Tests
+
+- A parity test runs every preflight refusal code through the preview and the
+  real run and asserts the same code with the stored media and the disk
+  untouched, and a request the final check never passed is pinned as skipped
+  instead of executed (#236, AUD-006, AUD-013).
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to
