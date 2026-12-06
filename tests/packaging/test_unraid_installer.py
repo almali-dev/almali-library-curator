@@ -326,6 +326,26 @@ def run_installer(fake_docker, appdata, media, script=None, **overrides):
     )
 
 
+def run_installer_from_a_pipe(
+    fake_docker, appdata, media, *, script=None, cwd=None, **overrides
+):
+    """Run the installer the way ``curl … | bash`` does: from a stream.
+
+    bash reads the script from the pipe Python gives it, so ``BASH_SOURCE``
+    names no path and no ``install-unraid.sh`` exists on disk.
+    """
+    env = _base_env(fake_docker, appdata, media, **overrides)
+    return subprocess.run(
+        ["bash"],
+        env=env,
+        cwd=cwd,
+        input=(script or INSTALLER).read_text(encoding="utf-8"),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
 def docker_calls(fake_docker) -> list[str]:
     log = fake_docker["log"]
     if not log.exists():
@@ -1058,13 +1078,120 @@ def test_a_matching_checksum_lets_the_installer_run(tmp_path, fake_docker):
     assert [c for c in docker_calls(fake_docker) if c.startswith("run ")]
 
 
-def test_without_a_checksum_file_the_installer_warns_and_continues(tmp_path, fake_docker):
+def test_without_a_checksum_file_a_downloaded_copy_warns_and_continues(tmp_path, fake_docker):
+    """S4: a run from a file keeps its warning; only a piped run is refused.
+
+    The documented flow downloads the script and its checksum together, so
+    this warns instead of breaking a copy whose ``.sha256`` is missing.
+    """
+    script = tmp_path / "install-unraid.sh"
+    shutil.copy2(INSTALLER, script)
+    assert not script.with_suffix(".sh.sha256").exists()
     appdata = tmp_path / "appdata"
     media = tmp_path / "media"
     media.mkdir()
-    result = run_installer(fake_docker, appdata, media)
+    result = run_installer(fake_docker, appdata, media, script=script)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "checksum" in (result.stdout + result.stderr).lower()
+    output = (result.stdout + result.stderr).lower()
+    assert "no install-unraid.sh.sha256 next to this script" in output
+    assert "was not verified" in output
+    assert [c for c in docker_calls(fake_docker) if c.startswith("run ")]
+
+
+def test_a_downloaded_copy_without_a_sha256_tool_warns_and_continues(
+    tmp_path, fake_docker
+):
+    """S4: the missing tool is fatal only for a piped run, never for a file."""
+    script = tmp_path / "install-unraid.sh"
+    shutil.copy2(INSTALLER, script)
+    script.with_suffix(".sh.sha256").write_text(
+        f"{hashlib.sha256(script.read_bytes()).hexdigest()}  install-unraid.sh\n",
+        encoding="utf-8",
+    )
+    # An unusable sha256sum and shasum shadow the real ones on PATH.
+    unusable = tmp_path / "no-sha256-tool"
+    unusable.mkdir()
+    for name in ("sha256sum", "shasum"):
+        tool = unusable / name
+        tool.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+        tool.chmod(0o755)
+    path = os.pathsep.join(
+        [str(unusable), str(fake_docker["bin"]), os.environ.get("PATH", "")]
+    )
+    appdata = tmp_path / "appdata"
+    media = tmp_path / "media"
+    media.mkdir()
+    result = run_installer(fake_docker, appdata, media, script=script, PATH=path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    output = (result.stdout + result.stderr).lower()
+    assert "no sha256 tool found" in output
+    assert "was not verified" in output
+    assert [c for c in docker_calls(fake_docker) if c.startswith("run ")]
+
+
+def test_a_piped_run_without_a_checksum_is_refused_and_installs_nothing(
+    tmp_path, fake_docker
+):
+    """S4 (#236, AUD-011): a stream has no file to check the download against."""
+    appdata = tmp_path / "appdata"
+    media = tmp_path / "media"
+    media.mkdir()
+    result = run_installer_from_a_pipe(fake_docker, appdata, media)
+    assert result.returncode != 0
+    output = (result.stdout + result.stderr).lower()
+    assert "piped" in output
+    assert "install-unraid.sh.sha256" in output
+    # The refusal tells the owner how to download, verify and run instead.
+    assert "curl -fsslo" in output
+    assert "sha256sum -c install-unraid.sh.sha256" in output
+    assert "bash install-unraid.sh" in output
+    assert "docs/unraid.md" in output
+    assert docker_calls(fake_docker) == [], "the piped run touched docker"
+    assert not appdata.exists()
+
+
+def test_a_piped_run_is_refused_even_when_the_checksum_sits_in_the_directory(
+    tmp_path, fake_docker
+):
+    """A checksum beside a file says nothing about the bytes in the pipe."""
+    script = tmp_path / "install-unraid.sh"
+    shutil.copy2(INSTALLER, script)
+    script.with_suffix(".sh.sha256").write_text(
+        f"{hashlib.sha256(script.read_bytes()).hexdigest()}  install-unraid.sh\n",
+        encoding="utf-8",
+    )
+    appdata = tmp_path / "appdata"
+    media = tmp_path / "media"
+    media.mkdir()
+    result = run_installer_from_a_pipe(fake_docker, appdata, media, cwd=tmp_path)
+    assert result.returncode != 0
+    assert "piped" in (result.stdout + result.stderr).lower()
+    assert docker_calls(fake_docker) == [], "the piped run touched docker"
+    assert not appdata.exists()
+
+
+def test_a_run_through_a_file_descriptor_is_refused(tmp_path, fake_docker):
+    """S4: a descriptor is not a downloaded file, so nothing can be checked.
+
+    ``bash /dev/stdin < install-unraid.sh`` hands bash a regular file through
+    a descriptor: the bytes come from a stream the installer cannot name, and
+    no checksum can sit next to ``/dev/stdin``.
+    """
+    appdata = tmp_path / "appdata"
+    media = tmp_path / "media"
+    media.mkdir()
+    env = _base_env(fake_docker, appdata, media)
+    result = subprocess.run(
+        ["bash", "-c", 'bash /dev/stdin < "$1"', "installer", str(INSTALLER)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode != 0
+    assert "piped" in (result.stdout + result.stderr).lower()
+    assert docker_calls(fake_docker) == [], "the descriptor run touched docker"
+    assert not appdata.exists()
 
 
 # --- The uninstaller -------------------------------------------------------
