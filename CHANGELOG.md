@@ -9,10 +9,28 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
-Upgrade notes: no migration, no behaviour change.
+Upgrade notes: no migration and no format change. Signing in costs more
+memory and time (about 128 MiB and 0.25 s per attempt): see the password
+hash entry under Changed before upgrading a small host.
+
+### Added
+
+- The Unraid guide documents how to restore one of the app's automatic
+  pre-migration database copies: stop the container, copy the chosen file
+  from `backups/` over the database, delete the `-wal`/`-shm` sidecars, start
+  the container again, then check `application_started` in `docker logs` and
+  `/healthz` (#236). A smoke test takes such a copy with the app's own code,
+  restores it that way and reopens it, including the case where the rows were
+  still only in the `-wal` file (#236).
 
 ### Changed
 
+- The lifecycle engine's shared methods are public (#236, AUD-014): reading a
+  stored request, decoding one row, the Plex key of an item and the title a
+  history entry shows lost their leading underscore, because the deletion
+  executor and the web screens already call them. Every caller in the package
+  and in the tests uses the public name, and no private alias is left behind.
+  No signature and no behaviour change.
 - The dry run and the real run share one removal preflight (#236, AUD-006):
   the scope, the media-root gate, the per-file pre-stat, the durable "seen at
   least once" rule and the sharing guard now run in one place, so the preview
@@ -20,53 +38,11 @@ Upgrade notes: no migration, no behaviour change.
   order and its side effects are unchanged: the preview still stores nothing
   and still sends no mutating request, and the real run still records the
   observations its refusal made for a later attempt.
-- The lifecycle engine's shared methods are public (#236, AUD-014): reading a
-  stored request, decoding one row, the Plex key of an item and the title a
-  history entry shows lost their leading underscore, because the deletion
-  executor and the web screens already call them. Every caller in the package
-  and in the tests uses the public name, and no private alias is left behind.
-  No signature and no behaviour change.
-
-### Tests
-
-- A parity test runs every preflight refusal code through the preview and the
-  real run and asserts the same code with the stored media and the disk
-  untouched, and a request the final check never passed is pinned as skipped
-  instead of executed (#236, AUD-006, AUD-013).
-- A guard test reads the package and fails when a module outside
-  `lifecycle/engine.py` calls a `_`-prefixed method of the engine, so the next
-  shared method is made public instead of leaking (#236, AUD-014).
-### Fixed
-
-- `ALC_GRACE_DAYS` and `ALC_MINIMUM_RATING` are checked against their range
-  when the app loads them, so an out-of-range value stops the start with an
-  error naming the variable instead of running with a grace period or a
-  rating protection that the Settings form would refuse: 3–60 days, the
-  lifecycle engine's own rule, and 0–10, the finite range the form already
-  enforces. An unparsable value is still refused the same way, and a refused
-  value creates no settings file and changes no stored one (#236).
-- README documents every variable the loader reads: `ALC_DATABASE_PATH`,
-  `ALC_PLEX_TIMEOUT_SECONDS`, `ALC_PLEX_PAGE_SIZE` and `ALC_TMDB_BASE_URL`
-  were missing, `ALC_MINIMUM_RATING` now states its range, and the table says
-  that an unparsable or out-of-range value stops the start rather than being
-  clamped (#236).
-
-### Changed
-
 - The requirements no longer drift from the code: items are removable without
   Sonarr or Radarr (the removal falls back to Plex, without an unmonitor or
   an import exclusion), a season removal adds no import exclusion, the final
   check names the curated-scope exit and the `already_gone` cancellation, and
   `/config` no longer claims to hold the logs (#236).
-
-### Tests
-
-- A test pins README's variable table against the loader's `_ENV_OVERRIDES`
-  in both directions, and the loaded ranges are pinned to the lifecycle
-  engine's grace rule and to the Settings form's rating range, so the loader
-  and the form cannot accept different values (#236).
-### Changed
-
 - The Tautulli history import no longer builds the whole play history in
   memory (#236). The client hands each page to the import while the next one
   is still being read, and that page's plays wait in a connection-local temp
@@ -81,20 +57,6 @@ Upgrade notes: no migration, no behaviour change.
   imports untouched.
 - Detection's `PlayEvent` is a slotted dataclass, so a loaded play no longer
   carries an attribute dictionary no code reads (#236).
-
-### Tests
-
-- Tests pin that the Tautulli client delivers every page to its consumer
-  before the next page is requested, that the import spools each page as it
-  arrives and writes `play_events` only once at the end, that another
-  connection can write to the main database while pages are still being
-  downloaded, and that a failure on a later page stores nothing of that
-  import while the plays of an earlier import stay (#236).
-Upgrade notes: no migration, no format change. The login costs more memory:
-see the entry below before upgrading a small host.
-
-### Changed
-
 - The owner password hash is made with explicit scrypt parameters,
   N=2^17, r=8, p=1, as the OWASP Password Storage Cheat Sheet recommends,
   instead of Werkzeug's default N=2^15 (#236, AUD-010). A stored hash is
@@ -104,16 +66,6 @@ see the entry below before upgrading a small host.
   also serves the UI: scrypt needs `128 * N * r` bytes, so about 128 MiB
   (151 MiB peak RSS in a bare Python process here) and about 0.25 s per hash
   or check, once at start and on every login attempt.
-
-### Tests
-
-- A test pins the parameters of a new hash and that a hash made with
-  Werkzeug's old default, stored in `ALC_AUTH_PASSWORD_HASH`, still signs the
-  owner in; another starts the app from a hash with the new parameters, so
-  Werkzeug's derived `maxmem` is proved large enough for the 128 MiB scrypt
-  needs (#236, AUD-010).
-### Changed
-
 - The Unraid installer no longer runs from a stream: `curl … | bash` and
   `bash < install-unraid.sh` are refused before anything is created, because a
   pipe has no `install-unraid.sh` on disk to check against the published
@@ -124,33 +76,91 @@ see the entry below before upgrading a small host.
   `bash install-unraid.sh` — the documented flow, including `--upgrade`, which
   runs from the same directory — is unchanged, and a downloaded copy without a
   checksum beside it still warns and continues.
-### Added
-
-- The Unraid guide documents how to restore one of the app's automatic
-  pre-migration database copies: stop the container, copy the chosen file
-  from `backups/` over the database, delete the `-wal`/`-shm` sidecars, start
-  the container again, then check `application_started` in `docker logs` and
-  `/healthz` (#236). A smoke test takes such a copy with the app's own code,
-  restores it that way and reopens it, including the case where the rows were
-  still only in the `-wal` file (#236).
-### Fixed
-
-- The type badge of a **Duplicates** group and the state badge of a cancelled
-  **Leaving soon** row and of every **History** row no longer stretch across
-  the whole card: they sat directly in the card's text column, which is a flex
-  column, so the badge filled it. They now sit in the same `.card-badges` row
-  as every other card (#236 AUD-016).
-
-### Changed
-
 - Nine translation keys no template, view or test reads are gone from en, ca
   and es: `app.tagline`, `connections.plex.title`, `connections.tested`, four
   `health.*` labels (`status`, `version`, `schema_version`, `degraded`),
   `item.imdb` and `item.rating`. Nothing changes on screen: no screen rendered
   them (#236 AUD-016, #192).
+- The six review follow-ups of #181 keep the Library's sorting and filtering
+  readable without changing a single thing a list shows: the rule of which
+  units each type filter keeps is one table both lists read, the Leaving soon
+  sort key names each position it compares, and the type buttons have their
+  own template macro next to the one that draws the categories, the libraries
+  and the orders.
+- CI now reports test coverage (`pytest --cov`, reported only: there is no
+  failing threshold yet) without renaming or adding a required check. The
+  tools it installs no longer come straight from the index: `pip-audit`, the
+  `pytest` of the container job and the `dev` extra are all installed from
+  `docker/dev-requirements.lock` with `--require-hashes`, like the image's own
+  dependencies (#236, AUD-013).
+- The cross-architecture lock tests (`ALC_LOCK_TESTS`) now run in CI on
+  Python 3.12 before the suite, so a release cannot push an image whose locked
+  wheels were never downloaded for both published architectures. Publishing
+  reuses that workflow and waits for it (#236, AUD-013).
+- The lint gate now runs the whole `F` family and `B` on every file, and each
+  of the 82 findings is fixed by hand instead of by a rewrite of the file:
+  an unused import or variable is gone, a `zip` that pairs two lists the code
+  builds together says `strict=True` and the one that pairs a list with
+  itself offset by one says `strict=False`, the two closures over a loop
+  variable bind it before the loop moves on, and `pytest.raises` names
+  `FileExistsError` instead of `Exception`. CONTRIBUTING.md records the order
+  the remaining families are added in (`I`, then `UP`, then `SIM`) (#236).
+- CI runs the suite on Python 3.14 next to 3.11, 3.12 and 3.13, with no job
+  renamed, so the required checks keep their names (#236).
+
+### Fixed
+
+- `ALC_GRACE_DAYS` and `ALC_MINIMUM_RATING` are checked against their range
+  when the app loads them, so an out-of-range value stops the start with an
+  error naming the variable instead of running with a grace period or a
+  rating protection that the Settings form would refuse: 3–60 days, the
+  lifecycle engine's own rule, and 0–10, the finite range the form already
+  enforces. An unparsable value is still refused the same way, and a refused
+  value creates no settings file and changes no stored one (#236).
+- README documents every variable the loader reads: `ALC_DATABASE_PATH`,
+  `ALC_PLEX_TIMEOUT_SECONDS`, `ALC_PLEX_PAGE_SIZE` and `ALC_TMDB_BASE_URL`
+  were missing, `ALC_MINIMUM_RATING` now states its range, and the table says
+  that an unparsable or out-of-range value stops the start rather than being
+  clamped (#236).
+- The type badge of a **Duplicates** group and the state badge of a cancelled
+  **Leaving soon** row and of every **History** row no longer stretch across
+  the whole card: they sat directly in the card's text column, which is a flex
+  column, so the badge filled it. They now sit in the same `.card-badges` row
+  as every other card (#236 AUD-016).
+- Every file the app replaces in place now goes through one owner-only atomic
+  write that `fsync`s the file and then its directory: the settings file,
+  `settings.json.bak`, the encrypted secret store, the session revocation
+  epoch, the signing key, the Plex client identifier, the sign-in state and the
+  poster cache. The seven hand-written copies of the temporary-file-plus-rename
+  dance -- four of which never called `fsync`, so a power cut could leave a
+  stale settings file, secret store or identifier behind -- are one helper, and
+  a failed write still leaves the previous file untouched and no temporary file
+  behind (#236 AUD-014).
 
 ### Tests
 
+- A guard test reads the package and fails when a module outside
+  `lifecycle/engine.py` calls a `_`-prefixed method of the engine, so the next
+  shared method is made public instead of leaking (#236, AUD-014).
+- A parity test runs every preflight refusal code through the preview and the
+  real run and asserts the same code with the stored media and the disk
+  untouched, and a request the final check never passed is pinned as skipped
+  instead of executed (#236, AUD-006, AUD-013).
+- A test pins README's variable table against the loader's `_ENV_OVERRIDES`
+  in both directions, and the loaded ranges are pinned to the lifecycle
+  engine's grace rule and to the Settings form's rating range, so the loader
+  and the form cannot accept different values (#236).
+- Tests pin that the Tautulli client delivers every page to its consumer
+  before the next page is requested, that the import spools each page as it
+  arrives and writes `play_events` only once at the end, that another
+  connection can write to the main database while pages are still being
+  downloaded, and that a failure on a later page stores nothing of that
+  import while the plays of an earlier import stay (#236).
+- A test pins the parameters of a new hash and that a hash made with
+  Werkzeug's old default, stored in `ALC_AUTH_PASSWORD_HASH`, still signs the
+  owner in; another starts the app from a hash with the new parameters, so
+  Werkzeug's derived `maxmem` is proved large enough for the 128 MiB scrypt
+  needs (#236, AUD-010).
 - A new guard fails when a catalog key is read by no template or code, so a
   key added to the three catalogs without a screen behind it can no longer
   pass unnoticed. Keys the source builds at run time are allowlisted one by
@@ -163,47 +173,10 @@ see the entry below before upgrading a small host.
 - The Library card module now pins the **Leaving soon** meta line and ratings
   group, an empty library title, the Plex chip's accessible name in Catalan
   and Spanish, and a rating that is not a number (#192 R3-1..R3-4).
-### Fixed
-
-- Every file the app replaces in place now goes through one owner-only atomic
-  write that `fsync`s the file and then its directory: the settings file,
-  `settings.json.bak`, the encrypted secret store, the session revocation
-  epoch, the signing key, the Plex client identifier, the sign-in state and the
-  poster cache. The seven hand-written copies of the temporary-file-plus-rename
-  dance -- four of which never called `fsync`, so a power cut could leave a
-  stale settings file, secret store or identifier behind -- are one helper, and
-  a failed write still leaves the previous file untouched and no temporary file
-  behind (#236 AUD-014).
-### Changed
-
-- The six review follow-ups of #181 keep the Library's sorting and filtering
-  readable without changing a single thing a list shows: the rule of which
-  units each type filter keeps is one table both lists read, the Leaving soon
-  sort key names each position it compares, and the type buttons have their
-  own template macro next to the one that draws the categories, the libraries
-  and the orders.
-
-### Tests
-
 - Tests pin the rendered markup of every filter row, the SQL order each sort
   reads in both directions (and that the two order tables hold the same
   sorts), and how the soonest-deletion order breaks a tie; the seeding of the
   sort, type and direction tests lives in one shared module (#181).
-### Changed
-
-- CI now reports test coverage (`pytest --cov`, reported only: there is no
-  failing threshold yet) without renaming or adding a required check. The
-  tools it installs no longer come straight from the index: `pip-audit`, the
-  `pytest` of the container job and the `dev` extra are all installed from
-  `docker/dev-requirements.lock` with `--require-hashes`, like the image's own
-  dependencies (#236, AUD-013).
-- The cross-architecture lock tests (`ALC_LOCK_TESTS`) now run in CI on
-  Python 3.12 before the suite, so a release cannot push an image whose locked
-  wheels were never downloaded for both published architectures. Publishing
-  reuses that workflow and waits for it (#236, AUD-013).
-
-### Tests
-
 - A stalled upstream is now modelled: `tests/fakes/stalling.py` accepts a
   connection and never answers, and `tests/web/test_stalling_endpoint.py`
   proves that a Plex read and the fail-fast poster fetch end inside their own
@@ -212,21 +185,6 @@ see the entry below before upgrading a small host.
 - The concurrent settings-save test synchronises its two threads with events
   instead of wall-clock `sleep` calls, so a loaded machine cannot make it
   interleave differently (#236, AUD-013).
-### Changed
-
-- The lint gate now runs the whole `F` family and `B` on every file, and each
-  of the 82 findings is fixed by hand instead of by a rewrite of the file:
-  an unused import or variable is gone, a `zip` that pairs two lists the code
-  builds together says `strict=True` and the one that pairs a list with
-  itself offset by one says `strict=False`, the two closures over a loop
-  variable bind it before the loop moves on, and `pytest.raises` names
-  `FileExistsError` instead of `Exception`. CONTRIBUTING.md records the order
-  the remaining families are added in (`I`, then `UP`, then `SIM`) (#236).
-- CI runs the suite on Python 3.14 next to 3.11, 3.12 and 3.13, with no job
-  renamed, so the required checks keep their names (#236).
-
-### Tests
-
 - Two tests pin the delivery shape the change relies on: one reads the CI
   matrix and expects the four supported Pythons, and the Docker ignore check
   expects `.local-backup/`, the local history bundle, to stay out of the image
