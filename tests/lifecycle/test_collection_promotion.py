@@ -33,6 +33,18 @@ from almali_library_curator.protection import ProtectionEngine
 ENGINE_LOGGER = "almali_library_curator.lifecycle.engine"
 TOKEN = "promotion-token-4f7c"
 MANAGE = "/hubs/sections/1/manage"
+FOUR_K = "/media/Movies/Heat/Heat 2160p.mkv"
+HD = "/media/Movies/Heat/Heat 1080p.mkv"
+
+
+def seed_version(conn, item, position, media_id, path, resolution="1080") -> None:
+    """One stored version of a movie (#133), the way a sync writes it."""
+    conn.execute(
+        "INSERT INTO media_versions (media_item_id, position, plex_media_id, resolution,"
+        " size_bytes, file_path) VALUES (?, ?, ?, ?, 10, ?)",
+        (item, position, media_id, resolution, path),
+    )
+    conn.commit()
 
 
 @pytest.fixture()
@@ -265,3 +277,39 @@ def test_a_plex_that_refuses_the_promotion_never_fails_the_scan(
         assert dataset.hubs[("1", collection_key)]["promotedToRecommended"] == 1
         assert dataset.hubs[("1", collection_key)]["promotedToSharedHome"] == 1
         assert promotion_warnings(caplog) == []
+
+
+def test_a_version_only_backlog_never_ensures_or_promotes_the_collection(
+    conn, clock
+):
+    """A VERSION request never enters the collection (D5), so the scan's
+    promotion retry touches neither the collection nor the hub (#236).
+
+    The section's only open request is one version of one movie: the retry
+    must not create the collection, must not read the hub and must not
+    promote, because a version removal leaves the item in place.
+    """
+    dataset = FakePlexDataset()
+    dataset.items["1"] = []
+    with FakePlexServer(dataset) as server:
+        client = PlexClient(server.base_url, TOKEN, timeout=5.0,
+                            rate_limit_per_second=0, max_retries=0,
+                            backoff_seconds=0, collection_lock_timeout=5.0)
+        engine = build_engine(conn, default_settings(), clock, client)
+        library = seed_library(conn, "1", "Movies")
+        item = seed_item(conn, library, "11", "Heat")
+        seed_version(conn, item, 0, 501, FOUR_K, "4k")
+        seed_version(conn, item, 1, 502, HD)
+        engine.mark_version_for_removal(item, 502, HD, marked_by="owner")
+        # The mark of a version never touches the collection either.
+        assert server.requests_for("/library/sections/1/collections") == []
+        assert server.requests_for(MANAGE) == []
+        clock.advance(days=15)
+
+        report = engine.run_recheck()
+
+        assert report.errors == ()
+        assert server.requests_for("/library/sections/1/collections") == []
+        assert server.requests_for(MANAGE) == []
+        assert dataset.collections == {}
+        assert dataset.hubs == {}
