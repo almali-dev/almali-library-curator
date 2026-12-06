@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-06
+
 Upgrade notes: no migration and no format change. Signing in costs more
 memory and time (about 128 MiB and 0.25 s per attempt): see the password
 hash entry under Changed before upgrading a small host.

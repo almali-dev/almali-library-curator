@@ -36,7 +36,7 @@ match. Download the installer from the immutable release tag, never from
 checksum that matches that exact script, while `main` moves.
 
 ```bash
-VERSION=0.66.0   # the release tag, without the leading "v"
+VERSION=0.67.0   # the release tag, without the leading "v"
 BASE="https://raw.githubusercontent.com/almali-dev/almali-library-curator/v${VERSION}"
 mkdir -p /boot/config/plugins/almali-library-curator
 cd /boot/config/plugins/almali-library-curator
@@ -139,7 +139,7 @@ by automation):
 | `ALC_INSTALL_PUID` / `ALC_INSTALL_PGID` | The ids the container runs as (`0` is refused) |
 | `ALC_INSTALL_TZ` | Timezone |
 | `ALC_INSTALL_USER` / `ALC_INSTALL_PASSWORD` | The owner login |
-| `ALC_INSTALL_TAG` | Image tag to pull (`0.66.0`, the pinned release version, by default) |
+| `ALC_INSTALL_TAG` | Image tag to pull (`0.67.0`, the pinned release version, by default) |
 | `ALC_INSTALL_IMAGE` | Full image reference, when it wins over the tag |
 | `ALC_INSTALL_CONTAINER_NAME` | Container name |
 | `ALC_INSTALL_REQUIRE_SIGNATURE` | Accepted for compatibility; verification is mandatory now, so it changes nothing |
@@ -222,7 +222,7 @@ analysis has finished.
 
 The published image carries a keyless signature: the certificate is the
 publish workflow of this repository on a release tag. A fresh install pulls
-the image tag pinned in the installer (the release version, `0.66.0` here),
+the image tag pinned in the installer (the release version, `0.67.0` here),
 never the moving `latest` alias; `ALC_INSTALL_TAG` or `ALC_INSTALL_IMAGE`
 selects another. The installer verifies the signature before it creates the
 container:
@@ -231,7 +231,7 @@ container:
 cosign verify \
   --certificate-identity-regexp '^https://github.com/almali-dev/almali-library-curator/\.github/workflows/publish\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/almali-dev/almali-library-curator:0.66.0
+  ghcr.io/almali-dev/almali-library-curator:0.67.0
 ```
 
 - Verification is **mandatory** and uses the pulled digest, not a tag: a
@@ -430,7 +430,7 @@ cd /boot/config/plugins/almali-library-curator
 bash install-unraid.sh --upgrade --app-data /mnt/user/appdata/almali-library-curator
 ```
 
-To select a release, prefix that command with `ALC_INSTALL_TAG=0.66.0` (or
+To select a release, prefix that command with `ALC_INSTALL_TAG=0.67.0` (or
 `ALC_INSTALL_IMAGE=<full image reference>`). Without either, it re-pulls the
 manifest's recorded image, so an existing install that was created before the
 version pin keeps following `latest` and is never switched silently. A newer
@@ -784,7 +784,7 @@ scheme in `X-Forwarded-Proto`.
 | The installer refuses to run | The checksum does not match: download it again and check it with `sha256sum -c` |
 | The installer refuses a piped run | `curl … \| bash` and `bash < install-unraid.sh` have no script file on disk, so `install-unraid.sh.sha256` cannot be checked: download both files and run `bash install-unraid.sh` (**Install with the script**). The refusal prints the commands |
 | Nothing is ever removed | The app starts in dry-run mode; turn real deletion on in **Settings** |
-| The pull answers denied, unauthorized or manifest unknown | The image package is private or this host is not signed in. The package is meant to be public (`docker pull ghcr.io/almali-dev/almali-library-curator:0.66.0` needs no login); the owner changes the visibility in **Package settings → Change visibility → Public**, or the host runs `docker login ghcr.io` with a token that has `read:packages`. Package visibility is separate from repository visibility |
+| The pull answers denied, unauthorized or manifest unknown | The image package is private or this host is not signed in. The package is meant to be public (`docker pull ghcr.io/almali-dev/almali-library-curator:0.67.0` needs no login); the owner changes the visibility in **Package settings → Change visibility → Public**, or the host runs `docker login ghcr.io` with a token that has `read:packages`. Package visibility is separate from repository visibility |
 | The installer refuses the image | The signature could not be verified: the pinned `cosign` could not be downloaded or did not match the sha256 embedded in the script, or the image is not signed. `ALC_INSTALL_SKIP_SIGNATURE=1` skips the check on an air-gapped host, with a loud warning |
 | Every login is locked out at once behind a proxy | Set `ALC_TRUSTED_PROXIES` to the number of proxies in front of the app; the log reports `forwarded_headers_without_trusted_proxies` once while it is `0` and `X-Forwarded-For` arrives |
 | Every sign-in answers 429, even from a new address | One 15-minute window has reached 100 failures from any client: the process-wide ceiling refuses every attempt until the window drains. Read the log for `login_guard_ceiling_reached`; signing in works again as the old failures age out |
