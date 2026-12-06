@@ -502,7 +502,7 @@ def test_an_invalid_stored_value_uses_the_default_and_is_reported(
     loaded = load_settings(tmp_path, env={})
     reported = [record for record in caplog.records
                 if record.getMessage() == "settings_value_invalid"]
-    assert [getattr(record, "key") for record in reported] == [invalid_key]
+    assert [record.key for record in reported] == [invalid_key]
     if invalid_key == "thresholds" or invalid_key.startswith("thresholds."):
         # The foundation loader keeps its contract (it drops thresholds); the
         # runtime path the web and the scan read is where they apply.

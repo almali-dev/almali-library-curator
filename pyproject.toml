@@ -43,12 +43,22 @@ almali_library_curator = [
     "static/**/*",
 ]
 
-# Initial correctness-only baseline; see CONTRIBUTING.md before tightening.
+# Correctness rules first; CONTRIBUTING.md keeps the planned order for the rest.
 [tool.ruff]
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E4", "E9", "F63", "F7", "F82"]
+select = ["E4", "E9", "F", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test module shares pytest fixtures by importing them from a sibling test
+# module, and every test that requests one names the same identifier as a
+# parameter: pyflakes reads that parameter as a redefinition of the import it
+# cannot see pytest use. The import itself carries `# noqa: F401  (fixtures)`.
+"tests/packaging/test_installer_username.py" = ["F811"]
+"tests/web/test_poster_cache_bounds.py" = ["F811"]
+"tests/web/test_row_actions_browser.py" = ["F811"]
+"tests/web/test_tabler_trim_browser.py" = ["F811"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

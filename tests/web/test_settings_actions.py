@@ -1,5 +1,4 @@
 """Validated settings saves are atomic and exclude all credential inputs."""
-from dataclasses import replace
 from html import unescape
 import json
 import re
@@ -7,7 +6,6 @@ import re
 import pytest
 from flask import template_rendered
 
-from almali_library_curator.config import save_settings
 from almali_library_curator.i18n import SUPPORTED_LOCALES, translate
 
 

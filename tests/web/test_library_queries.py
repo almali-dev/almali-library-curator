@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 THUMB = "/library/metadata/11/thumb/1700000000"
 
 

@@ -1,5 +1,4 @@
 """Daily slot calculation uses an injected local clock."""
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from threading import Event
 

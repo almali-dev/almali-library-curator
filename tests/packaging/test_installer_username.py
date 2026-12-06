@@ -1,7 +1,7 @@
 """Owner-name validation through the public Unraid installer (#33)."""
 import pytest
 
-from tests.packaging.test_unraid_installer import (
+from tests.packaging.test_unraid_installer import (  # noqa: F401  (fixtures)
     docker_calls, fake_docker, run_installer,
 )
 

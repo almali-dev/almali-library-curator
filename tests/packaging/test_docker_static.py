@@ -366,7 +366,7 @@ def test_the_entrypoint_hands_every_file_over_without_a_manifest(tmp_path):
 def test_dockerignore_excludes_development_and_planning_files():
     lines = {line.strip().rstrip("/") for line in _text(DOCKERIGNORE).splitlines()}
     for entry in (".git", ".venv", ".review", "odd", "design", "tests", "**/__pycache__",
-                  ".pytest_cache", "docs"):
+                  ".pytest_cache", "docs", ".local-backup"):
         assert entry in lines, entry
 
 

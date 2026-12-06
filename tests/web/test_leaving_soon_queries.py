@@ -218,7 +218,8 @@ def test_a_series_card_shows_its_type_badge_and_its_scope(app, conn, client):
     seed_show(conn, engine)
 
     for lang in ("en", "ca", "es"):
-        tr = lambda key, **params: unescape(translate(key, lang)).format(**params)
+        def tr(key, _lang=lang, **params):
+            return unescape(translate(key, _lang)).format(**params)
         words = (tr("badge.series"),
                  " · ".join((tr("item.scope.whole_series"), tr("item.scope.seasons.other", count=3),
                              tr("item.scope.episodes.other", count=6))))

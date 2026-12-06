@@ -57,7 +57,7 @@ def _title(html):
 @pytest.mark.parametrize("locale", ["en", "ca"])
 def test_every_signed_in_page_names_itself_and_the_app_in_its_own_title(client, locale):
     titles = {}
-    for name, path, labels in SIGNED_IN_PAGES:
+    for name, path, _ in SIGNED_IN_PAGES:
         separator = "&" if "?" in path else "?"
         response = client.get(f"{path}{separator}lang={locale}")
         assert response.status_code == 200, (name, response.status_code)

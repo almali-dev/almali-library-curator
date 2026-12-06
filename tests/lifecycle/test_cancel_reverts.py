@@ -1350,7 +1350,7 @@ def test_a_cancellation_interrupted_mid_revert_is_recovered_by_the_next_recheck(
     conn, tmp_path
 ):
     with make_removal(conn, tmp_path).attached() as case:
-        request = case.mark()
+        case.mark()
         failed = case.fail_the_removal()
         real = case.engine.reverter
 

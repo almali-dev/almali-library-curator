@@ -68,7 +68,7 @@ def test_ci_is_reusable_and_read_only(workflow):
 
 def test_ci_tests_all_supported_pythons_from_committed_locks(workflow):
     job = workflow["jobs"]["test"]
-    assert job["strategy"]["matrix"]["python-version"] == ["3.11", "3.12", "3.13"]
+    assert job["strategy"]["matrix"]["python-version"] == ["3.11", "3.12", "3.13", "3.14"]
     setup = next(s for s in job["steps"] if "setup-python@" in s.get("uses", ""))
     assert setup["with"]["python-version"] == "${{ matrix.python-version }}"
     install = next(s["run"] for s in job["steps"] if s.get("name") == "Install")

@@ -13,6 +13,7 @@ tests
 .pytest_cache
 .mypy_cache
 .ruff_cache
+.local-backup
 **/__pycache__
 **/*.pyc
 *.egg-info

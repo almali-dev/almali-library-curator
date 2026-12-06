@@ -100,6 +100,6 @@ def test_language_links_answer_200_after_a_post_rerender(client, path, data, sta
 def test_language_links_keep_the_current_page_after_a_get(client):
     response = client.get('/history')
 
-    for href, locale in locale_links(response.get_data(as_text=True)):
+    for href, _ in locale_links(response.get_data(as_text=True)):
         assert href.startswith('/history?'), href
         assert client.get(href).status_code == 200

@@ -15,13 +15,11 @@ from fake_plex_server import (
     FakePlexServer,
     episode,
     history_entry,
-    movie,
     season,
     series,
 )
 
 from almali_library_curator.config import Settings, Thresholds
-from almali_library_curator.db import init_db
 from almali_library_curator.plex import PlexClient, PlexSync
 
 GB = 1024**3

@@ -174,5 +174,5 @@ def detection_snapshot(conn, outcome):
             dict(row, protection_kind=protected.protection.kind.value,
                  protection_reason=protected.reason,
                  protection_reason_parts=[dict(part) for part in protected.reason_parts])
-            for row, protected in zip(rows[head:], outcome.protected)],
+            for row, protected in zip(rows[head:], outcome.protected, strict=True)],
     }

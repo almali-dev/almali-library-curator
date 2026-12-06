@@ -9,10 +9,8 @@ from fake_plex_server import FakePlexDataset, movie
 from scenarios import (
     FixedSeriesStatus,
     MOVIE_SIZE,
-    add_series,
     default_settings,
     full_play,
-    partial_play,
     scan,
     sync_dataset,
     ts,

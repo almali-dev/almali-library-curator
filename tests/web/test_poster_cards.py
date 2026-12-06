@@ -18,8 +18,6 @@ import json
 from pathlib import Path
 import re
 
-import pytest
-
 from fake_plex_server import FakePlexDataset, FakePlexServer, movie
 from lifecycle_helpers import make_candidate, seed_item, seed_library
 

@@ -16,7 +16,6 @@ import time
 from markupsafe import Markup, escape
 import pytest
 
-from almali_library_curator import secret_store
 from almali_library_curator.app import create_app
 from almali_library_curator.config import load_settings, update_settings_file
 from almali_library_curator.db import connect
@@ -184,6 +183,7 @@ def test_a_successful_sign_in_stores_the_encrypted_token_and_the_address(app, cl
     tested against it and both are stored exactly like T9a."""
     store_address(config_dir, plex.base_url)
     before_secrets = (config_dir / 'secrets.json').exists()
+    assert not before_secrets  # nothing was stored before the sign-in
     assert start(client).status_code == 303
     state = wait_for_terminal(config_dir)
     assert state['state'] == 'succeeded'

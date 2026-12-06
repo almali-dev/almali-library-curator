@@ -173,7 +173,7 @@ def test_scope_keys_of_a_seasons_scope_never_collapse_to_the_series(conn):
                   item_type="season", parent_rating_key="item-1", season_number=season)
         seed_episode(conn, "item-1", season, 1)
     conn.commit()
-    request = engine.mark_for_removal(
+    engine.mark_for_removal(
         make_candidate(series, "item-1", "Foundation S1", unit=Unit.SEASONS, seasons=(1,))
     )
 

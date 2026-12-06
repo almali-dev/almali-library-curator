@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from fake_plex_server import FakePlexDataset, FakePlexServer, movie
+from fake_plex_server import FakePlexDataset, FakePlexServer
 from test_plex_media_parts import live_movie, live_part
 from test_plex_versions import live_media, two_version_movie
 

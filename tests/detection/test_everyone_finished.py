@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 from fake_plex_server import FakePlexDataset
 
 from scenarios import add_series, full_play, partial_play, scan, sync_dataset, ts

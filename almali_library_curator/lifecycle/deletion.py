@@ -66,7 +66,7 @@ from almali_library_curator.lifecycle.models import (
     applied_effects_to_json,
 )
 from almali_library_curator.plex.client import (
-    PlexAuthError, PlexClient, PlexError, PlexUnavailableError,
+    PlexAuthError, PlexClient, PlexUnavailableError,
 )
 from almali_library_curator.plex.deletion import (
     PlexDeletionRefused, PlexMultiVersionError, PlexVersionChanged, PlexVersionParts,

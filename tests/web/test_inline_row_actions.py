@@ -13,8 +13,6 @@ from __future__ import annotations
 from html import unescape
 import re
 
-import pytest
-
 from almali_library_curator.i18n import translate
 import test_sort_lists as base
 from test_row_state import anchor_of, row

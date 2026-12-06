@@ -35,7 +35,7 @@ def test_failed_steps_are_recorded_and_only_dependent_deletion_is_skipped(tmp_pa
     for failure in ("sync", "enrichment", "detection", "recheck", "deletion"):
         observed = []
 
-        def factory(conn, loaded, clock, enrichment):
+        def factory(conn, loaded, clock, enrichment, failure=failure, observed=observed):
             def step(name):
                 observed.append(name)
                 if name == failure:

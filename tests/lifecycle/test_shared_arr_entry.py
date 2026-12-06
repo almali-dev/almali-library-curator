@@ -16,8 +16,6 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
 
-import pytest
-
 from almali_library_curator.detection.models import Unit
 from almali_library_curator.lifecycle import LifecycleEngine
 from almali_library_curator.plex import PlexClient
