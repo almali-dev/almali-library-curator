@@ -31,6 +31,7 @@ from almali_library_curator.protection.models import (
     ProtectionOutcome,
     is_series_unit,
 )
+from almali_library_curator.ratings import as_rating
 
 logger = logging.getLogger(__name__)
 
@@ -409,12 +410,17 @@ class ProtectionEngine:
     def _rating_protection(self, candidate: Candidate) -> Protection | None:
         if not self.settings.rating_protection_enabled:
             return None
-        if candidate.rating is None or candidate.rating < self.settings.minimum_rating:
+        # #192 R3-4: a rating an earlier version stored that is not a finite
+        # number inside the 0-10 scale is no rating, exactly as a missing
+        # one (owner: "3. rebutjar-la"): it protects nothing, and the pass
+        # never stops on it.
+        rating = as_rating(candidate.rating)
+        if rating is None or rating < self.settings.minimum_rating:
             return None
         return Protection(
             kind=ProtectionKind.RATING,
             media_item_id=candidate.media_item_id,
-            detail=text.format_rating(candidate.rating),
+            detail=text.format_rating(rating),
         )
 
     def _keep_forever_protections(self, candidates: Sequence[Candidate]) -> dict[int, tuple[str, ...]]:

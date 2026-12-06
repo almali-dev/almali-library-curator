@@ -151,6 +151,18 @@ def test_an_unknown_plex_rating_shows_a_dash_and_says_so(app, conn, client):
     assert unescape(plex.group(1)) == translate('item.rating_plex_none', 'en')
 
 
+@pytest.mark.parametrize('value', ['N/A', '', 'not rated', 11.0, -1.0])
+def test_a_rating_that_is_not_a_number_shows_no_score(app, conn, client, value):
+    """#192 R3-4: the owner chose to reject it, not to show it as it came."""
+    fragment = card(app, conn, client, rating=value, rating_source='Plex')
+
+    _label, group = scores_group(fragment)
+    assert 'score-badge--none' in group, group
+    assert words(group).startswith('Plex —')
+    if isinstance(value, str) and value:
+        assert value not in words(fragment)
+
+
 def test_the_rating_names_the_source_it_came_from(app, conn, client):
     fragment = card(app, conn, client, rating=6.1, rating_source='TMDB')
 

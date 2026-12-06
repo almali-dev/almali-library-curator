@@ -30,6 +30,7 @@ from almali_library_curator.detection.models import Candidate, Category, Match, 
 from almali_library_curator.i18n import DEFAULT_LOCALE
 from almali_library_curator.plex.models import WATCHED_RATIO
 from almali_library_curator.protection.models import ProtectionOutcome
+from almali_library_curator.ratings import as_rating
 
 logger = logging.getLogger(__name__)
 
@@ -504,7 +505,10 @@ class DetectionEngine:
                 title=row["title"],
                 item_type=item_type,
                 added_at=self._parse_iso(row["added_at"]),
-                rating=row["rating"],
+                # #192 R3-4: the stored column is read by the one rule that
+                # says what a score is, so a value an earlier version wrote
+                # that is not a score is no rating here either.
+                rating=as_rating(row["rating"]),
                 size_bytes=row["file_size_bytes"] or 0,
             )
             for row in rows
@@ -1032,15 +1036,21 @@ class DetectionEngine:
         compares that number with the TMDB fallback, so it reads the
         fallback even when Plex stores a rating; the other choices only ask
         TMDB when Plex stores none, exactly as before #128.
+
+        #192 R3-4: both numbers are read through ``as_rating``, so a stored
+        value an earlier version wrote that is not a score is no rating
+        here either, instead of raising on the comparison or reaching a
+        card as it came.
         """
+        stored = as_rating(item.rating)
         highest = self.settings.rating_source == "highest"
         fallback = None
-        if item.rating is None or highest:
-            fallback = self._fallback_rating(item)
+        if stored is None or highest:
+            fallback = as_rating(self._fallback_rating(item))
         if highest:
-            values = [value for value in (item.rating, fallback) if value is not None]
+            values = [value for value in (stored, fallback) if value is not None]
             return max(values) if values else None
-        return item.rating if item.rating is not None else fallback
+        return stored if stored is not None else fallback
 
     def _fallback_rating(self, item: ItemRow) -> float | None:
         """The enrichers' rating for an item Plex does not rate."""

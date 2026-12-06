@@ -46,6 +46,7 @@ from typing import TextIO
 from almali_library_curator import library_scope
 from almali_library_curator.plex.client import PlexClient, PlexError, PlexNotFoundError
 from almali_library_curator.plex.models import PlexAccount, PlexMetadata, is_watched
+from almali_library_curator.ratings import as_rating
 
 logger = logging.getLogger(__name__)
 
@@ -103,13 +104,56 @@ def _older_than(stamp: str, days: int) -> bool:
     return datetime.now(tz=timezone.utc) - when > timedelta(days=days)
 
 
-def plex_scores(item: PlexMetadata) -> tuple[float | None, float | None]:
+def _rejection_logged(item: PlexMetadata, source: str, rejected: set | None) -> bool:
+    """Whether this rejection still has to be reported (#192 R3-4).
+
+    ``rejected`` is the run's own record of the pairs already reported, so a
+    score refused twice for one item and source (the listing and the item's
+    metadata, or two syncs of one run) is said once. Without it every call
+    reports its own rejection, which is still once per item and source.
+    """
+    key = (item.ratingKey, source)
+    if rejected is None:
+        return True
+    if key in rejected:
+        return False
+    rejected.add(key)
+    return True
+
+
+def _score(value: object, source: str, item: PlexMetadata, rejected: set | None,
+           *, rounded: bool = True) -> float | None:
+    """One score as the number the app shows, or nothing.
+
+    A value that is not a finite number inside the score's scale is no score
+    (#192 R3-4, owner: "3. rebutjar-la"): it is never stored and never
+    shown, exactly as a missing one. The payload models refuse such a value
+    already, so this is the guard for a payload built without them; the
+    refusal is a debug line, never a warning the owner reads on every scan,
+    and at most one per item and source. IMDb and TMDB scores are stored to
+    one decimal as before; the Plex rating keeps what Plex sent
+    (``rounded=False``).
+    """
+    rating = as_rating(value)
+    if rating is None:
+        if value is not None and _rejection_logged(item, source, rejected):
+            logger.debug("plex_rating_rejected",
+                         extra={"rating_key": item.ratingKey, "source": source,
+                                "value": repr(value)})
+        return None
+    return round(rating, 1) if rounded else rating
+
+
+def plex_scores(item: PlexMetadata,
+                rejected: set | None = None) -> tuple[float | None, float | None]:
     """The IMDb score and the TMDB score Plex sent for an item (#162).
 
     The ``Rating`` entries of the new agents are read first; the
     ``ratingImage``/``audienceRatingImage`` attributes name the source of
     ``rating``/``audienceRating`` otherwise. Any other source is ignored:
-    a number is never taken for IMDb or TMDB on a guess.
+    a number is never taken for IMDb or TMDB on a guess. A value that is not
+    a score is refused (#192 R3-4); ``rejected`` is the run's record of what
+    it already reported, so one item and source is logged once.
     """
     pairs = [(entry.image, entry.value) for entry in item.Rating]
     pairs += [(item.ratingImage, item.rating), (item.audienceRatingImage, item.audienceRating)]
@@ -117,11 +161,12 @@ def plex_scores(item: PlexMetadata) -> tuple[float | None, float | None]:
                  if image == IMDB_RATING_IMAGE and value is not None), None)
     tmdb = next((value for image, value in pairs
                  if image == TMDB_RATING_IMAGE and value is not None), None)
-    return (round(float(imdb), 1) if imdb is not None else None,
-            round(float(tmdb), 1) if tmdb is not None else None)
+    return (_score(imdb, "imdb", item, rejected),
+            _score(tmdb, "tmdb", item, rejected))
 
 
-def plex_rating(item: PlexMetadata, rating_source: str) -> tuple[float | None, str | None]:
+def plex_rating(item: PlexMetadata, rating_source: str,
+                rejected: set | None = None) -> tuple[float | None, str | None]:
     """The Plex number the Rating source setting chooses, and its stored label.
 
     ``critic`` is the released behaviour: only Plex's critic ``rating``, so
@@ -130,8 +175,15 @@ def plex_rating(item: PlexMetadata, rating_source: str) -> tuple[float | None, s
     ``highest`` keeps the larger of the two. TMDB is a detection-time
     fallback and is never stored by the sync, so changing the setting takes
     effect on the next scan without a schema or data migration.
+
+    #192 R3-4: a number that is not a score (text, ``nan``, ``inf``, outside
+    0-10) is refused before it is chosen, so it is stored and shown exactly
+    as a missing rating; ``rejected`` is the run's record of what it already
+    reported.
     """
-    critic, audience = item.rating, item.audienceRating
+    critic = _score(item.rating, "plex", item, rejected, rounded=False)
+    audience = _score(item.audienceRating, "plex_audience", item, rejected,
+                      rounded=False)
     if rating_source == "audience":
         if audience is not None:
             return audience, "plex_audience"
@@ -342,6 +394,9 @@ class PlexSync:
         self.rating_source = rating_source
         self._stored_scores: dict[str, tuple] | None = None
         self._score_reads = 0
+        # #192 R3-4: the item and source pairs whose rejected score this run
+        # already reported, so a score refused twice is said once.
+        self._rejected: set[tuple[str, str]] = set()
         # S24: the rows of a table are written in one batch, instead of one
         # statement per row. Only the two small tables read in one request
         # stay in memory; every other row waits in the spool below.
@@ -840,8 +895,8 @@ class PlexSync:
         item_type: str,
         parent_key: str | None = None,
     ) -> dict[str, object]:
-        rating, rating_source = plex_rating(item, self.rating_source)
-        imdb_rating, tmdb_rating = plex_scores(item)
+        rating, rating_source = plex_rating(item, self.rating_source, self._rejected)
+        imdb_rating, tmdb_rating = plex_scores(item, self._rejected)
         return {
             # The library is resolved when the page is written, once the
             # section keys of this run are stored.
@@ -896,7 +951,8 @@ class PlexSync:
         if due and self._score_reads < MAX_SCORE_READS_PER_SYNC:
             self._score_reads += 1
             try:
-                imdb, tmdb = plex_scores(self.client.metadata(item.ratingKey))
+                imdb, tmdb = plex_scores(self.client.metadata(item.ratingKey),
+                                         self._rejected)
                 read_at = now_iso()
             except PlexError as error:
                 logger.warning("plex_item_scores_unavailable",
