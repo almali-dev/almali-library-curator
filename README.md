@@ -201,7 +201,7 @@ compose file;
 - `ALC_AUTH_PASSWORD_HASH`, a Werkzeug hash generated once on the host:
 
 ```bash
-python -c 'from werkzeug.security import generate_password_hash as g; print(g("choose-a-strong-password"))'
+python -c 'from werkzeug.security import generate_password_hash as g; print(g("choose-a-strong-password", method="scrypt:131072:8:1"))'
 ```
 
 `ALC_AUTH_PASSWORD` keeps working and wins over nothing: when more than one
@@ -631,7 +631,7 @@ environment only:
 | `ALC_AUTH_USER` | The login user name. |
 | `ALC_AUTH_PASSWORD` | The login password. It is hashed in memory at start and is never written to `settings.json`, shown or logged. |
 | `ALC_AUTH_PASSWORD_FILE` | A file holding the password (a trailing line break is not part of it). A file any other user can read is reported at start, never refused. The app reads it once at start; the clear text never enters the environment. |
-| `ALC_AUTH_PASSWORD_HASH` | A Werkzeug hash, compared without ever knowing the clear text. Generate one with `python -c 'from werkzeug.security import generate_password_hash as g; print(g("..."))'`. A value that is not a complete Werkzeug hash closes the app (HTTP 503) even when another source is set; fix it, or remove the variable so the plain password or the file is used, then restart the container. |
+| `ALC_AUTH_PASSWORD_HASH` | A Werkzeug hash, compared without ever knowing the clear text. Generate one with `python -c 'from werkzeug.security import generate_password_hash as g; print(g("...", method="scrypt:131072:8:1"))'`. A value that is not a complete Werkzeug hash closes the app (HTTP 503) even when another source is set; fix it, or remove the variable so the plain password or the file is used, then restart the container. |
 | `ALC_SECURE_COOKIES` | `true` adds the `Secure` flag to the session cookie. Off by default, because the web UI is plain HTTP on the LAN; turn it on when the app sits behind an HTTPS proxy. |
 | `ALC_TRUSTED_PROXIES` | The number of reverse proxies in front of the app (default `0`). Set it only to a trusted proxy count; at `0`, `X-Forwarded-For` is ignored, and the first request that carries the header logs a warning because every client then shares the proxy's address. |
 

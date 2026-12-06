@@ -18,7 +18,6 @@ import fcntl
 import hashlib
 import hmac
 import ipaddress
-from itertools import islice
 import logging
 import os
 from pathlib import Path
@@ -288,6 +287,17 @@ def _password_from_file(path: str) -> str | None:
     return text.rstrip("\r\n")
 
 
+# S3 (#236): the parameters are passed explicitly instead of taking
+# Werkzeug's default (``scrypt:32768:8:1``, N=2^15). The OWASP Password
+# Storage Cheat Sheet asks for N=2^17, r=8, p=1. The cost is memory, not just
+# time: scrypt needs ``128 * N * r`` bytes, so 128 MiB for every hash or
+# check, inside the single Gunicorn process that also serves the UI. Werkzeug
+# derives ``maxmem`` from these numbers (``132 * N * r * p``), so
+# ``hashlib.scrypt`` is allowed to use them; a hand-written call would have to
+# pass its own ``maxmem``. A stored hash keeps its own parameters: nothing is
+# rehashed, and the pattern below accepts any ``scrypt:N:r:p``.
+PASSWORD_HASH_METHOD = "scrypt:131072:8:1"
+
 # The hash formats Werkzeug's ``generate_password_hash`` writes: scrypt and
 # pbkdf2. A hash with any other shape is refused at start instead of failing
 # on every login attempt.
@@ -361,7 +371,7 @@ def login_from_environment(env: Mapping[str, str], signing_key: bytes) -> LoginS
             logger.warning("auth_password_short",
                            extra={"min_length": MIN_PASSWORD_LENGTH})
         material = password
-        password_hash = generate_password_hash(password)
+        password_hash = generate_password_hash(password, method=PASSWORD_HASH_METHOD)
     proof = b"alc-session\0" + user.encode("utf-8") + b"\0" + material.encode("utf-8")
     return LoginSetup(credentials=Credentials(
         user=user,

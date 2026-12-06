@@ -90,6 +90,28 @@ Upgrade notes: no migration, no behaviour change.
   connection can write to the main database while pages are still being
   downloaded, and that a failure on a later page stores nothing of that
   import while the plays of an earlier import stay (#236).
+Upgrade notes: no migration, no format change. The login costs more memory:
+see the entry below before upgrading a small host.
+
+### Changed
+
+- The owner password hash is made with explicit scrypt parameters,
+  N=2^17, r=8, p=1, as the OWASP Password Storage Cheat Sheet recommends,
+  instead of Werkzeug's default N=2^15 (#236, AUD-010). A stored hash is
+  never rewritten: `ALC_AUTH_PASSWORD_HASH` is used as it is, any
+  `scrypt:N:r:p` keeps verifying, and a hash made with the old default still
+  signs the owner in. The cost is paid by the single Gunicorn process that
+  also serves the UI: scrypt needs `128 * N * r` bytes, so about 128 MiB
+  (151 MiB peak RSS in a bare Python process here) and about 0.25 s per hash
+  or check, once at start and on every login attempt.
+
+### Tests
+
+- A test pins the parameters of a new hash and that a hash made with
+  Werkzeug's old default, stored in `ALC_AUTH_PASSWORD_HASH`, still signs the
+  owner in; another starts the app from a hash with the new parameters, so
+  Werkzeug's derived `maxmem` is proved large enough for the 128 MiB scrypt
+  needs (#236, AUD-010).
 
 ## [0.66.0] - 2026-12-05
 
