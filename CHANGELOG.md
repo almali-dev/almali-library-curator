@@ -9,6 +9,16 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Added
+
+- The Unraid guide documents how to restore one of the app's automatic
+  pre-migration database copies: stop the container, copy the chosen file
+  from `backups/` over the database, delete the `-wal`/`-shm` sidecars, start
+  the container again, then check `application_started` in `docker logs` and
+  `/healthz` (#236). A smoke test takes such a copy with the app's own code,
+  restores it that way and reopens it, including the case where the rows were
+  still only in the `-wal` file (#236).
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to
