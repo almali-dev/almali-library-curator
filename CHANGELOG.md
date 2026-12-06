@@ -9,6 +9,22 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- The six review follow-ups of #181 keep the Library's sorting and filtering
+  readable without changing a single thing a list shows: the rule of which
+  units each type filter keeps is one table both lists read, the Leaving soon
+  sort key names each position it compares, and the type buttons have their
+  own template macro next to the one that draws the categories, the libraries
+  and the orders.
+
+### Tests
+
+- Tests pin the rendered markup of every filter row, the SQL order each sort
+  reads in both directions (and that the two order tables hold the same
+  sorts), and how the soonest-deletion order breaks a tie; the seeding of the
+  sort, type and direction tests lives in one shared module (#181).
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to

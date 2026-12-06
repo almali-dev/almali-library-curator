@@ -16,11 +16,13 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from almali_library_curator.i18n import load_catalogs, translate
-from test_sort_lists import GB, ITEMS, NOW, page, seed_library, sort_hrefs, titles
+from almali_library_curator.scan import rows as scan_rows
+import sort_seeding as seeding
+from sort_seeding import display_row
+from test_sort_lists import page, sort_hrefs, titles
 
 # One unit per title: two movies, one whole series and one seasons row.
 UNITS = {'Alpha': 'movie', 'Beta': 'series', 'Gamma': 'seasons', 'Delta': 'movie'}
-ITEM_TYPES = {'movie': 'movie', 'series': 'series', 'seasons': 'series'}
 TYPES = ('all', 'movie', 'series', 'seasons')
 # Largest first (the default order) within each type.
 EXPECTED = {
@@ -29,80 +31,18 @@ EXPECTED = {
     'series': ['Beta'],
     'seasons': ['Gamma'],
 }
-DUE_OFFSET_DAYS = {'Alpha': 10, 'Beta': 3, 'Gamma': 7, 'Delta': 1}
 TYPE_NAV = re.compile(r'<nav class="category-filters type-filters" aria-label="([^"]*)">'
                       r'(.*?)</nav>', re.S)
 
 
-def seed_items(conn) -> dict[str, int]:
-    library = seed_library(conn)
-    identifiers = {}
-    for title, size, added, rating, played in ITEMS:
-        cursor = conn.execute(
-            'INSERT INTO media_items (library_id, plex_rating_key, title, item_type,'
-            ' added_at, last_played_at, rating, rating_source, file_size_bytes, disk)'
-            ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            (library, f'key-{title}', title, ITEM_TYPES[UNITS[title]], added, played,
-             rating, 'Plex' if rating is not None else None, size * GB, 'disk1'))
-        identifiers[title] = int(cursor.lastrowid)
-    conn.commit()
-    return identifiers
-
-
-def display_row(identifier, title, size, rating, played, *, protected=False) -> dict:
-    unit = UNITS[title]
-    categories = ['stalled_series'] if title == 'Beta' else ['never_watched']
-    row = dict(media_item_id=identifier, title=title, unit=unit,
-               seasons=[1] if unit == 'seasons' else [],
-               type_badge=unit.upper(), categories=categories, reasons=['A reason.'],
-               reason='A reason.', size_bytes=size * GB, disk='disk1', rating=rating,
-               rating_source='Plex' if rating is not None else None,
-               last_played_at=played)
-    if protected:
-        row.update(protection_kind='keep_forever', protection_reason='Kept for ever.',
-                   protection_reason_parts=[])
-    return row
-
-
 def publish(conn, protected=False):
-    identifiers = seed_items(conn)
-    rows = [display_row(identifiers[title], title, size, rating, played,
-                        protected=protected)
-            for title, size, _added, rating, played in ITEMS]
-    report = json.dumps({
-        'sync': {'status': 'finished'}, 'enrichment': {'status': 'finished'},
-        'detection': {'status': 'finished', 'counts': {
-            'candidates': 0 if protected else len(rows),
-            'protected': len(rows) if protected else 0,
-            'candidate_rows': [] if protected else rows,
-            'protected_rows': rows if protected else []}},
-        'recheck': {'status': 'finished'}, 'deletion': {'status': 'finished'},
-    })
-    conn.execute(
-        "INSERT INTO scan_runs (started_at, finished_at, status, mode, trigger,"
-        " candidates_found, report) VALUES (?, ?, 'finished', 'dry_run', 'manual', ?, ?)",
-        (NOW.isoformat(), NOW.isoformat(), 0 if protected else len(rows), report))
-    conn.commit()
-    return identifiers
+    """The four rows with one unit per title, the shape the types read."""
+    return seeding.publish(conn, protected=protected, units=UNITS)
 
 
 def publish_leaving(conn):
-    from datetime import timedelta
-    identifiers = seed_items(conn)
-    for title, media_item_id in identifiers.items():
-        unit = UNITS[title]
-        facts = json.dumps({'unit': unit, 'seasons': [1] if unit == 'seasons' else []})
-        candidate = conn.execute(
-            "INSERT INTO candidates (media_item_id, category, reason, facts)"
-            " VALUES (?, 'never_watched', 'A reason.', ?)", (media_item_id, facts)).lastrowid
-        due = (NOW + timedelta(days=DUE_OFFSET_DAYS[title])).isoformat()
-        conn.execute(
-            'INSERT INTO removal_requests (media_item_id, candidate_id, category, reason,'
-            ' grace_days, due_at, marked_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            (media_item_id, candidate, 'never_watched', 'A reason.', 14, due,
-             NOW.isoformat()))
-    conn.commit()
-    return identifiers
+    """The same rows as open requests, each kept under its own unit."""
+    return seeding.publish_leaving(conn, units=UNITS)
 
 
 def type_nav(html: str) -> tuple[str, str]:
@@ -164,6 +104,20 @@ def test_the_movies_filter_selects_the_leaving_soon_movies(app, conn, client):
     # The soonest deletion first, movies only.
     assert titles(html) == ['Delta', 'Alpha']
     assert type_links(html)['movie'][2]
+
+
+def test_the_type_rule_is_one_table_for_both_lists():
+    """#181 R2-duplicated-type-rule: the SQL rows and Leaving soon read one rule.
+
+    A version removal (#133) is still a movie's, and only Leaving soon reads
+    it, so the second table is the first one plus that one unit: the two
+    screens cannot disagree about which units a type keeps.
+    """
+    assert scan_rows.TYPE_UNITS == {'movie': ('movie',), 'series': ('series',),
+                                    'seasons': ('seasons',)}
+    assert scan_rows.LEAVING_TYPE_UNITS == {'movie': ('movie', 'version'),
+                                            'series': ('series',),
+                                            'seasons': ('seasons',)}
 
 
 @pytest.mark.parametrize('tab,protected', [('candidates', False), ('protected', True)])
@@ -321,3 +275,109 @@ def test_the_three_catalogs_share_the_type_keys():
     keys = {f'type.{name}' for name in ('label',) + TYPES}
     for locale in ('en', 'ca', 'es'):
         assert keys <= set(catalogs[locale]), locale
+
+
+# -- the markup of the filter rows (#181) ------------------------------------
+
+#: The static-asset query string is a hash of the shipped files; it says
+#: nothing about the markup a row draws, so the pin leaves it out.
+ASSET_VERSION = re.compile(r'(icons\.svg\?v=)[0-9a-f]+')
+
+#: The check an active filter button carries, exactly as the icon macro
+#: renders it.
+CHECK = '<svg class="icon" aria-hidden="true" focusable="false" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"> <use href="/static/icons.svg?v=VERSION#check"></use> </svg>'
+
+# The type buttons, as the page draws that row.
+TYPE_ROW = (
+    '<nav class="category-filters type-filters" aria-label="Type"> <a class="btn '
+    'filter-button active" href="/?tab=candidates&amp;lang=en" aria-current="page">'
+    f'{CHECK}All <span class="count">4</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;lang=en&amp;type=movie" >Movies <span '
+    'class="count">2</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;lang=en&amp;type=series" >Series <span '
+    'class="count">1</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;lang=en&amp;type=seasons" >Seasons <span '
+    'class="count">1</span></a> </nav>'
+)
+
+# The library buttons, as the page draws that row.
+LIBRARY_ROW = (
+    '<nav class="category-filters library-filters" aria-label="Library"> <a class="btn '
+    'filter-button active" href="/?tab=candidates&amp;lang=en" aria-current="page">'
+    f'{CHECK}All libraries <span class="count">4</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;lang=en&amp;library=2" >Kids <span '
+    'class="count">0</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;lang=en&amp;library=1" >Movies <span '
+    'class="count">4</span></a> </nav>'
+)
+
+# The detection categories, as the page draws that row.
+CATEGORY_ROW = (
+    '<nav class="category-filters" aria-label="Detection categories"> <a class="btn '
+    'filter-button active" href="/?tab=candidates&amp;category=all&amp;lang=en" '
+    'aria-current="page">'
+    f'{CHECK}All <span class="count">4</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;category=stalled_series&amp;lang=en" >Stalled series '
+    '<span class="count">1</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;category=never_watched&amp;lang=en" >Never watched <span '
+    'class="count">3</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;category=cancelled_no_viewers&amp;lang=en" >Cancelled, no'
+    ' viewers <span class="count">0</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;category=seasons_everyone_finished&amp;lang=en" >Seasons '
+    'everyone finished <span class="count">0</span></a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;category=running_series_finished_seasons&amp;lang=en" '
+    '>Finished seasons of a running series <span class="count">0</span></a> <a class="btn'
+    ' filter-button" '
+    'href="/?tab=candidates&amp;category=movies_not_rewatched&amp;lang=en" >Movies not '
+    'rewatched <span class="count">0</span></a> </nav>'
+)
+
+# The sort bar, drawn by its own macro and left alone, as the page draws that row.
+SORT_ROW = (
+    '<nav class="category-filters sort-filters" aria-label="Sort by"> <a class="btn '
+    'filter-button active" href="/?tab=candidates&amp;sort=size&amp;lang=en" '
+    'aria-current="page">'
+    f'{CHECK}Largest first</a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;sort=age&amp;lang=en" >Added longest ago</a> <a '
+    'class="btn filter-button" href="/?tab=candidates&amp;sort=rating&amp;lang=en" '
+    '>Lowest rating first</a> <a class="btn filter-button" '
+    'href="/?tab=candidates&amp;sort=unplayed&amp;lang=en" >Longest without plays</a> <a '
+    'class="btn filter-button" href="/?tab=candidates&amp;sort=score&amp;lang=en" >Best '
+    'score first</a> <a class="btn sort-reverse" '
+    'href="/?tab=candidates&amp;lang=en&amp;sort=size&amp;reverse=1" role="button" '
+    'aria-pressed="false">Reverse order</a> </nav>'
+)
+
+FILTER_ROWS = re.compile(r'<nav class="category-filters[^"]*"[^>]*>.*?</nav>', re.S)
+
+
+def add_second_library(conn) -> int:
+    """A second curated library, so the page draws the library row too."""
+    cursor = conn.execute(
+        "INSERT INTO libraries (plex_key, title, section_type, protected)"
+        " VALUES ('2', 'Kids', 'movie', 0)")
+    conn.commit()
+    return int(cursor.lastrowid)
+
+
+def filter_rows(html: str) -> list[str]:
+    """The filter rows of a page, whitespace and asset version aside."""
+    html = ASSET_VERSION.sub(r'\1VERSION', html)
+    return [re.sub(r'\s+', ' ', row).strip() for row in FILTER_ROWS.findall(html)]
+
+
+def test_every_filter_row_draws_the_markup_it_drew_before_the_macro_split(
+        app, conn, client):
+    """#181 R2-macro-double-duty: the type buttons get their own macro.
+
+    The type, library, category and sort rows are pinned exactly as they
+    rendered before the split, so the two macros cannot drift apart: same
+    tags, same classes, same hrefs, same counts, and the check icon only on
+    the active button.
+    """
+    publish(conn)
+    add_second_library(conn)
+
+    html = page(client, tab='candidates').get_data(as_text=True)
+
+    assert filter_rows(html) == [TYPE_ROW, LIBRARY_ROW, CATEGORY_ROW, SORT_ROW]

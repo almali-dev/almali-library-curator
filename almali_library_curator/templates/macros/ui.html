@@ -50,7 +50,11 @@
   </nav>
 {%- endmacro %}
 
-{# #176: the same buttons filter by type, as a second named navigation. #}
+{# #176: the filter buttons as a named navigation. One drawing macro serves
+   every row -- the categories, the libraries, the types and the orders --, so
+   the rows cannot drift apart: records with id, href and count, and either a
+   label_key to translate or a label already localised by the caller. The
+   active one says so with .active, aria-current and a check icon. #}
 {% macro category_filters(categories, active='all', label_key='category.label', extra_class='') -%}
   <nav class="category-filters{{ ' ' ~ extra_class if extra_class }}" aria-label="{{ t(label_key) }}">
     {% for category in categories %}
@@ -59,6 +63,11 @@
     {% endfor %}
   </nav>
 {%- endmacro %}
+
+{# #181: the type buttons (#176) are their own macro: #176 had lent the
+   category macro for them, so the one call site read as if a type were a
+   category. The row itself is still drawn by the macro above. #}
+{% macro type_filters(types, active='all') -%}{{ category_filters(types, active, 'type.label', 'type-filters') }}{% endmacro %}
 
 {# #134: the orders of a list, as the same filter buttons: records with id,
    label_key and href. The active one says so with .active and aria-current,
