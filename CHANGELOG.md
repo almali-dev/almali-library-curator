@@ -9,6 +9,8 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-06
+
 Upgrade notes: no migration. Two behaviours change on the next scan: an
 existing "Keep forever" on a series or a season now protects the whole
 series, and a stored rating that is not a number on the 0-10 scale (for
