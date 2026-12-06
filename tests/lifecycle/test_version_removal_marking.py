@@ -69,7 +69,7 @@ def test_a_version_is_marked_with_its_scope_and_no_collection(conn, world):
 
     request = engine.mark_version_for_removal(item, 502, HD, marked_by="owner")
 
-    again = engine._request_by_id(request.id)
+    again = engine.request_by_id(request.id)
     assert again.unit is Unit.VERSION
     assert (again.version_media_id, again.version_file_path) == (502, HD)
     assert again.state.value == "marked"
@@ -177,7 +177,7 @@ def test_a_play_after_marking_cancels_the_version_removal(conn, world):
     report = engine.run_recheck()
 
     assert report.passed == ()
-    row = engine._request_by_id(request.id)
+    row = engine.request_by_id(request.id)
     assert row.state.value == "cancelled"
     assert cancel_key(conn) == "removal.cancel.started_watching"
 
@@ -197,7 +197,7 @@ def test_the_final_check_cancels_when_the_version_is_no_longer_a_duplicate(conn,
     report = engine.run_recheck()
 
     assert report.passed == ()
-    row = engine._request_by_id(request.id)
+    row = engine.request_by_id(request.id)
     assert row.state.value == "cancelled"
     assert cancel_key(conn) == "removal.cancel.no_longer_matches"
 

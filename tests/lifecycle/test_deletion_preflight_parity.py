@@ -144,8 +144,8 @@ class _LaterUnit(str, Enum):
 def _unknown_unit(conn, tmp_path) -> Refusal:
     scenario = Scenario(conn, tmp_path, unit=Unit.SERIES, sonarr=True, radarr=True)
     request = scenario.add()
-    read = scenario.engine._request_by_id
-    scenario.engine._request_by_id = lambda identifier: replace(
+    read = scenario.engine.request_by_id
+    scenario.engine.request_by_id = lambda identifier: replace(
         read(identifier), unit=_LaterUnit.VERSION)
     return Refusal(scenario, request, "unsupported_scope")
 

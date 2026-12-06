@@ -308,7 +308,7 @@ class LifecycleEngine:
                 "due_at": due_at.isoformat(),
             },
         )
-        return self._request_by_id(request_id)
+        return self.request_by_id(request_id)
 
     # -- views for the later screens --------------------------------------
 
@@ -330,7 +330,7 @@ class LifecycleEngine:
         requests: list[RemovalRequest] = []
         for row in rows:
             try:
-                requests.append(self._to_request(row))
+                requests.append(self.to_request(row))
             except LifecycleError as error:
                 logger.warning(
                     "removal_request_unreadable",
@@ -365,7 +365,7 @@ class LifecycleEngine:
 
     def _assert_cancelable(self, request: RemovalRequest) -> RemovalRequest:
         """Reload the request and refuse one whose fate is already sealed."""
-        current = self._request_by_id(request.id)
+        current = self.request_by_id(request.id)
         if current.state not in self.CANCELABLE_STATES:
             raise RequestStateError(
                 f"removal request {request.id} is {current.state.value};"
@@ -407,7 +407,7 @@ class LifecycleEngine:
         ).fetchall()
         for row in rows:
             try:
-                request = self._request_by_id(int(row["id"]))
+                request = self.request_by_id(int(row["id"]))
                 # Plex absence closes a request even during its grace period.
                 # This is cancellation, not verified on-disk deletion.
                 if self._scope_is_gone(request.media_item_id, request.unit, request.seasons):
@@ -678,7 +678,7 @@ class LifecycleEngine:
                    "media_id": int(media_id), "grace_days": days,
                    "due_at": due_at.isoformat()},
         )
-        return self._request_by_id(request_id)
+        return self.request_by_id(request_id)
 
     def _cancel_with(
         self,
@@ -761,7 +761,7 @@ class LifecycleEngine:
             extra={"request_id": request.id, "exit": code.value},
         )
         return RecheckOutcome(
-            request=self._request_by_id(request.id),
+            request=self.request_by_id(request.id),
             passed=False,
             exit_code=code,
             cancel_reason=reason,
@@ -897,7 +897,7 @@ class LifecycleEngine:
             "removal_recheck_passed", extra={"request_id": request.id}
         )
         return RecheckOutcome(
-            request=self._request_by_id(request.id),
+            request=self.request_by_id(request.id),
             passed=True,
             exit_code=None,
             cancel_reason=None,
@@ -989,7 +989,7 @@ class LifecycleEngine:
             (
                 request.id,
                 request.media_item_id,
-                self._history_title(request),
+                self.history_title(request),
                 request.unit.value,
                 request.category.value,
                 reason,
@@ -999,7 +999,7 @@ class LifecycleEngine:
             ),
         )
 
-    def _history_title(self, request: RemovalRequest) -> str:
+    def history_title(self, request: RemovalRequest) -> str:
         row = self.conn.execute(
             "SELECT title FROM media_items WHERE id = ?", (request.media_item_id,)
         ).fetchone()
@@ -1122,12 +1122,12 @@ class LifecycleEngine:
         if request.unit is Unit.VERSION:
             # #133: a play cannot be told apart per version, so any play of
             # the movie is a play of the version (D3).
-            return {self._rating_key(request.media_item_id)}
+            return {self.rating_key(request.media_item_id)}
         if request.unit not in (Unit.MOVIE, Unit.SERIES, Unit.SEASONS):
             # #133: an unknown unit is never checked as a series; the final
             # check fails for it, so it can never pass to the executor.
             raise ValueError(f"unsupported removal unit: {request.unit!r}")
-        rating_key = self._rating_key(request.media_item_id)
+        rating_key = self.rating_key(request.media_item_id)
         if request.unit is Unit.MOVIE:
             return {rating_key}
         wanted = set(request.seasons)
@@ -1157,7 +1157,7 @@ class LifecycleEngine:
         )
         for row in rows:
             try:
-                self._to_request(row)
+                self.to_request(row)
             except LifecycleError:
                 return True
         return False
@@ -1241,7 +1241,7 @@ class LifecycleEngine:
         ).fetchall():
             request_id = int(row["id"])
             try:
-                request = self._request_by_id(request_id)
+                request = self.request_by_id(request_id)
                 if self._scope_is_gone(request.media_item_id, request.unit, request.seasons):
                     continue
                 missing = self._scope_collection_keys(
@@ -1293,7 +1293,7 @@ class LifecycleEngine:
             row_id = int(row["id"])
             cleared: list[str] = []
             try:
-                request = self._request_by_id(row_id)
+                request = self.request_by_id(row_id)
                 if not request.collection_members:
                     continue
                 collection_key = self.collections.ensure_collection(
@@ -1307,7 +1307,7 @@ class LifecycleEngine:
                     self.collections.remove_from_collection(collection_key, key)
                     cleared.append(key)
                 self._record_members(row_id, cleared, added=False)
-                if not self._request_by_id(row_id).collection_members:
+                if not self.request_by_id(row_id).collection_members:
                     finished += 1
             except Exception:
                 logger.warning(
@@ -1333,7 +1333,7 @@ class LifecycleEngine:
             return set()
         if unit not in (Unit.MOVIE, Unit.SERIES, Unit.SEASONS):
             raise ValueError(f"unsupported removal unit: {unit!r}")
-        rating_key = self._rating_key(media_item_id)
+        rating_key = self.rating_key(media_item_id)
         if unit is not Unit.SEASONS:
             return {rating_key}
         rows = self.conn.execute(
@@ -1358,7 +1358,7 @@ class LifecycleEngine:
             )
         return row["plex_key"]
 
-    def _request_by_id(self, request_id: int) -> RemovalRequest:
+    def request_by_id(self, request_id: int) -> RemovalRequest:
         row = self.conn.execute(
             "SELECT rr.*, c.facts AS scope_facts"
             " FROM removal_requests rr LEFT JOIN candidates c ON c.id = rr.candidate_id"
@@ -1367,9 +1367,9 @@ class LifecycleEngine:
         ).fetchone()
         if row is None:
             raise LifecycleError(f"no removal request with id {request_id}")
-        return self._to_request(row)
+        return self.to_request(row)
 
-    def _to_request(self, row: sqlite3.Row) -> RemovalRequest:
+    def to_request(self, row: sqlite3.Row) -> RemovalRequest:
         request_id = int(row["id"])
         unit, seasons, members = _parse_scope(row["scope_facts"], request_id)
         marked_at = _parse_iso(row["marked_at"])
@@ -1419,7 +1419,7 @@ class LifecycleEngine:
             **_version_scope(row, unit, request_id),
         )
 
-    def _rating_key(self, media_item_id: int) -> str:
+    def rating_key(self, media_item_id: int) -> str:
         row = self.conn.execute(
             "SELECT plex_rating_key FROM media_items WHERE id = ?", (media_item_id,)
         ).fetchone()

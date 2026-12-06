@@ -20,6 +20,12 @@ Upgrade notes: no migration, no behaviour change.
   order and its side effects are unchanged: the preview still stores nothing
   and still sends no mutating request, and the real run still records the
   observations its refusal made for a later attempt.
+- The lifecycle engine's shared methods are public (#236, AUD-014): reading a
+  stored request, decoding one row, the Plex key of an item and the title a
+  history entry shows lost their leading underscore, because the deletion
+  executor and the web screens already call them. Every caller in the package
+  and in the tests uses the public name, and no private alias is left behind.
+  No signature and no behaviour change.
 
 ### Tests
 
@@ -27,6 +33,9 @@ Upgrade notes: no migration, no behaviour change.
   real run and asserts the same code with the stored media and the disk
   untouched, and a request the final check never passed is pinned as skipped
   instead of executed (#236, AUD-006, AUD-013).
+- A guard test reads the package and fails when a module outside
+  `lifecycle/engine.py` calls a `_`-prefixed method of the engine, so the next
+  shared method is made public instead of leaking (#236, AUD-014).
 
 ## [0.66.0] - 2026-12-05
 

@@ -208,7 +208,7 @@ def test_a_seasons_scope_with_missing_season_rows_never_occupies_the_series_row(
 
     assert not collections.holds("item-1")
     assert request.collection_members == ()
-    assert engine._request_by_id(request.id).collection_added is False
+    assert engine.request_by_id(request.id).collection_added is False
 
 
 def test_a_seasons_scope_with_missing_season_rows_fails_with_its_own_reason(conn, tmp_path):

@@ -484,7 +484,7 @@ class DeletionExecutor:
             # A new attempt: nothing read for the previous removal may answer.
             self._episode_files_cache.clear()
             try:
-                request = self.engine._request_by_id(request_id)
+                request = self.engine.request_by_id(request_id)
             except Exception as error:
                 # No readable scope means no safe external action. Preserve it
                 # for repair, but never let it starve the remainder of the batch.
@@ -698,7 +698,7 @@ class DeletionExecutor:
                 raise VerificationError("kept_version_missing")
             self._shared_preflight(request, files)
             self._refuse_radarr_managed(request, target)
-            rating_key = self.engine._rating_key(request.media_item_id)
+            rating_key = self.engine.rating_key(request.media_item_id)
             if not preflight_media_version(
                 self.plex, rating_key, request.version_media_id, target
             ):
@@ -823,7 +823,7 @@ class DeletionExecutor:
         ).fetchall()
         for row in rows:
             try:
-                request = self.engine._request_by_id(row["id"])
+                request = self.engine.request_by_id(row["id"])
                 outcomes.append(self._fail(request, "interrupted", 0, None))
             except Exception as error:
                 self.conn.rollback()
@@ -960,7 +960,7 @@ class DeletionExecutor:
         return scope_files(
             self.conn, media_item_id=request.media_item_id, unit=request.unit,
             seasons=request.seasons,
-            rating_key=self.engine._rating_key(request.media_item_id),
+            rating_key=self.engine.rating_key(request.media_item_id),
         )
 
     def _shared_preflight(self, request: RemovalRequest, files: list[str]) -> None:
@@ -1009,7 +1009,7 @@ class DeletionExecutor:
         rows = self.conn.execute(
             "SELECT plex_rating_key, season_number FROM episodes"
             " WHERE series_rating_key = ? AND plex_present = 1 ORDER BY season_number, episode_number",
-            (self.engine._rating_key(request.media_item_id),),
+            (self.engine.rating_key(request.media_item_id),),
         )
         wanted = set(request.seasons)
         return [
@@ -1416,7 +1416,7 @@ class DeletionExecutor:
         self.engine.retry_collection_cleanup()
         logger.info("removal_deleted", extra={"request_id": request.id, "freed_bytes": freed})
         return DeletionOutcome(request.id, DeletionStatus.DELETED,
-                               self.engine._request_by_id(request.id), size, freed)
+                               self.engine.request_by_id(request.id), size, freed)
 
     def _record_event(
         self, request: RemovalRequest, outcome: str, now: str, size: int,
@@ -1431,7 +1431,7 @@ class DeletionExecutor:
             " title, unit, category, reason, size_bytes, freed_bytes, disk, marked_by,"
             " error, occurred_at, reason_parts, version_label)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (request.id, request.media_item_id, outcome, self.engine._history_title(request),
+            (request.id, request.media_item_id, outcome, self.engine.history_title(request),
              request.unit.value, request.category.value, row["reason"], size, freed, disk,
              request.marked_by, error, now, row["reason_parts"], version_label),
         )
@@ -1460,4 +1460,4 @@ class DeletionExecutor:
         self.conn.commit()
         logger.warning("removal_deletion_failed", extra={"request_id": request.id, "error": diagnostic})
         return DeletionOutcome(request.id, DeletionStatus.FAILED,
-                               self.engine._request_by_id(request.id), error=error)
+                               self.engine.request_by_id(request.id), error=error)

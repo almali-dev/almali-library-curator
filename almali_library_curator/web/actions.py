@@ -918,7 +918,7 @@ def register_actions(bp):
         def action():
             engine = _engine()
             try:
-                removal = engine._request_by_id(request_id)
+                removal = engine.request_by_id(request_id)
             except Exception as error:
                 raise RequestStateError() from error
             (engine.keep_it if keep else engine.undo)(removal)

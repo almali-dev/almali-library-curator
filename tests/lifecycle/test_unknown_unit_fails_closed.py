@@ -25,12 +25,12 @@ class _Later(str, Enum):
 
 
 def _with_unknown_unit(scenario):
-    read = scenario.engine._request_by_id
+    read = scenario.engine.request_by_id
 
     def request_by_id(request_id):
         return replace(read(request_id), unit=_Later.VERSION)
 
-    scenario.engine._request_by_id = request_by_id
+    scenario.engine.request_by_id = request_by_id
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
