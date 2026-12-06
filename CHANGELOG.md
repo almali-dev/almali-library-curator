@@ -9,6 +9,18 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- "Keep forever" on any part of a series now protects the whole series
+  (owner's decision, AUD-009): keeping a series or any of its seasons keeps
+  every unit of that series out of Candidates, refuses
+  marking any of them and cancels an open removal of any of them at the final
+  re-check, exactly as a kept unit already did. Existing keeps keep working
+  with the wider meaning and need no migration; a keep on a movie still covers
+  the movie. Once anything on a series is kept, the Protected screen says the
+  whole series is protected, and undoing the keep removes the protection of
+  the whole series. No version bump.
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to

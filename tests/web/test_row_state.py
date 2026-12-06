@@ -162,7 +162,7 @@ def test_a_marked_seasons_row_leaves_only_its_own_scope(app, conn, client):
     assert 'Gamma' in tab_titles(client, 'candidates')
 
 
-def test_the_kept_badge_follows_the_exact_seasons_scope(app, conn, client):
+def test_the_kept_badge_follows_the_series_of_the_kept_scope(app, conn, client):
     identifiers = typed.publish(conn)
     seasons_anchor = anchor_of(identifiers, 'Gamma', 'seasons', (1,))
     # The protection Keep forever writes for a seasons row (this seed has no
@@ -178,7 +178,8 @@ def test_the_kept_badge_follows_the_exact_seasons_scope(app, conn, client):
     assert state_badges(row(html, anchor_of(identifiers, 'Beta', 'series'))) == []
 
 
-def test_a_keep_of_other_seasons_does_not_mark_this_row(app, conn, client):
+def test_a_keep_of_other_seasons_marks_this_row_too(app, conn, client):
+    """AUD-009: keeping one season protects the whole series."""
     identifiers = typed.publish(conn)
     conn.execute("INSERT INTO protections (kind, media_item_id, detail)"
                  " VALUES ('keep_forever', ?, 'seasons:2')", (identifiers['Gamma'],))
@@ -186,7 +187,8 @@ def test_a_keep_of_other_seasons_does_not_mark_this_row(app, conn, client):
 
     html = page(client, tab='candidates').get_data(as_text=True)
 
-    assert state_badges(row(html, anchor_of(identifiers, 'Gamma', 'seasons', (1,)))) == []
+    assert state_badges(row(html, anchor_of(identifiers, 'Gamma', 'seasons', (1,)))) == [
+        translate('state.kept_forever', 'en')]
 
 
 @pytest.mark.parametrize('locale', ('en', 'ca', 'es'))

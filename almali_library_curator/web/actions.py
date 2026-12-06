@@ -28,6 +28,8 @@ from almali_library_curator.lifecycle.safety import set_kill_switch
 from almali_library_curator.plex import PlexClient, auth, identity
 from almali_library_curator.plex.client import PlexAuthError, PlexError, PlexUnavailableError
 from almali_library_curator.protection import ProtectionEngine
+from almali_library_curator.protection.engine import keep_forever_key
+from almali_library_curator.protection.models import is_series_unit
 from almali_library_curator.radarr import RadarrAuthError, RadarrClient, RadarrError, RadarrUnavailableError
 from almali_library_curator.scan.pipeline import build_detection
 from almali_library_curator.scan import rows as scan_rows
@@ -215,10 +217,13 @@ def _bounded_number(value, maximum):
 
 
 def _keep(media_item_id, *, kept):
-    """Keep forever (or undo it), then move the row between the lists (#195).
+    """Keep forever (or undo it), then move the rows between the lists (#195).
 
     The owner wants a kept row in Protected at once, not at the next scan, and
-    an undone keep back in Candidates.
+    an undone keep back in Candidates. AUD-009: what moves is what the
+    protection engine says the keep covers — every unit of a kept series —
+    and the flash names the whole series when it is one. Returns the flash
+    key of the action.
     """
     conn, settings = get_db(), get_settings()
     scope = _scope(media_item_id)
@@ -227,10 +232,16 @@ def _keep(media_item_id, *, kept):
         engine.keep_forever(scope)
     else:
         engine.undo_keep_forever(scope)
-    part = text.reason_part('protection.reason.keep_forever')
-    scan_rows.move_kept_row(conn, scope.media_item_id, scope.unit.value, scope.seasons,
-                            kept=kept, reason=translate(part['key'], settings.locale),
-                            reason_parts=(part,))
+    part = text.reason_part(keep_forever_key(scope.unit))
+    scan_rows.move_kept_row(
+        conn, scope.media_item_id, scope.unit.value, scope.seasons,
+        kept=engine.keep_forever_for(scope) is not None,
+        reason=translate(part['key'], settings.locale), reason_parts=(part,))
+    if kept:
+        return ('web.flash.keep_forever_series' if is_series_unit(scope.unit)
+                else 'web.flash.keep_forever')
+    return ('web.flash.keep_forever_undone_series' if is_series_unit(scope.unit)
+            else 'web.flash.keep_forever_undone')
 
 
 def _posted_view():
@@ -300,6 +311,12 @@ def _result(key, endpoint='web.library', *, category=None, flash_params=None, **
 
 
 def _perform(action, success, endpoint='web.library', *, flash_params=None, **params):
+    """Run one posted action; ``success`` is the flash key once it works.
+
+    ``success`` may be a callable, so an action whose message depends on
+    what it did (a keep on a series names the whole series) answers its own
+    key.
+    """
     try:
         action()
     except DuplicateMarkError:
@@ -329,7 +346,8 @@ def _perform(action, success, endpoint='web.library', *, flash_params=None, **pa
         logger.warning('web_action_failed', extra={'error_type': type(error).__name__})
         key = 'web.flash.action_failed'
     else:
-        return _result(success, endpoint, category='success', flash_params=flash_params, **params)
+        key = success() if callable(success) else success
+        return _result(key, endpoint, category='success', flash_params=flash_params, **params)
     return _result(key, endpoint, category='error', flash_params=flash_params, **params)
 
 
@@ -934,12 +952,19 @@ def register_actions(bp):
 
     @bp.post('/items/<int:media_item_id>/keep-forever')
     def keep_forever(media_item_id):
-        return _perform(lambda: _keep(media_item_id, kept=True), 'web.flash.keep_forever')
+        outcome = {}
+
+        def action():
+            outcome['success'] = _keep(media_item_id, kept=True)
+        return _perform(action, lambda: outcome['success'])
 
     @bp.post('/items/<int:media_item_id>/undo-keep-forever')
     def undo_keep_forever(media_item_id):
-        return _perform(lambda: _keep(media_item_id, kept=False),
-                        'web.flash.keep_forever_undone')
+        outcome = {}
+
+        def action():
+            outcome['success'] = _keep(media_item_id, kept=False)
+        return _perform(action, lambda: outcome['success'])
 
     @bp.post('/actions/scan')
     def run_scan():

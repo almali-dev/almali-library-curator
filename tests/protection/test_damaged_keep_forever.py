@@ -1,9 +1,9 @@
 """A damaged stored scope must not silently lose a protection (S4).
 
 The ``protections.detail`` of a kept-forever row names the unit and the
-exact seasons it covers. When that value cannot be read, the engine cannot
-attribute it to a row: it fails closed, the item stays protected and the
-owner sees the damaged protection in the Protected view.
+seasons it was stored with. When that value cannot be read, the engine
+cannot attribute it to a row: it fails closed, the item stays protected
+and the owner sees the damaged protection in the Protected view.
 """
 
 from __future__ import annotations

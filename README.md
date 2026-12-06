@@ -35,7 +35,9 @@ every result shown in place with its reason, size, disk and rating.
   | Movies not rewatched | Watched at least once, nobody played it since | Last play more than 18 months ago |
 
 - **Three kinds of protection**: protected libraries, a minimum rating (8.0 by
-  default) and items kept forever by hand. Protection is checked at every scan
+  default) and items kept forever by hand. A "Keep forever" on any part of a
+  series protects the whole series, so no season of it is proposed, marked or
+  removed while the keep exists. Protection is checked at every scan
   and again right before a deletion.
 - **A removal lifecycle you control**: nothing is removed unless you mark it.
   A marked item goes to a "Leaving soon" collection in Plex for a grace period

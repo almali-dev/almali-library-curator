@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 
 from almali_library_curator.detection.models import Category, Unit
+from almali_library_curator.protection.models import is_series_unit
 from almali_library_curator import library_scope
 
 #: The kinds of row the cache holds, one table column each.
@@ -437,23 +438,39 @@ def totals(conn, *, settings=None,
 
 def move_kept_row(conn, media_item_id: int, unit: str, seasons, *, kept: bool,
                   reason: str = '', reason_parts=()) -> int:
-    """#195: move the published row of exactly this scope between the lists.
+    """#195, AUD-009: move the published rows a keep covers between the lists.
 
-    Keep forever moves the candidate row to Protected at once, with the
-    protection reason the next scan will give it; undoing the keep moves a
-    kept row back to Candidates. Only the cached rows move: the next scan
-    publishes the same result from the protections. Returns how many rows
-    moved.
+    Keep forever moves the covered rows to Protected at once, with the
+    protection reason the next scan will give them; undoing the keep moves
+    them back to Candidates. A keep covers exactly its scope, except on a
+    series: a keep on any part of a series covers every unit of it, so every
+    row of the series moves (the protection engine answers whether the keep
+    still exists; this only moves the cached rows). Only the cached rows
+    move: the next scan publishes the same result from the protections.
+    Returns how many rows moved.
     """
     wanted = sorted(set(int(number) for number in seasons))
+    try:
+        whole_series = is_series_unit(Unit(unit))
+    except ValueError:
+        whole_series = False
     source, target = ('candidate', 'protected') if kept else ('protected', 'candidate')
     moved = []
     for row in conn.execute(
-            'SELECT id, seasons, protection_kind FROM scan_rows'
-            ' WHERE kind = ? AND media_item_id = ? AND unit = ?',
-            (source, media_item_id, unit)):
+            'SELECT id, seasons, protection_kind, unit FROM scan_rows'
+            ' WHERE kind = ? AND media_item_id = ?',
+            (source, media_item_id)):
         stored = sorted(set(int(number) for number in json.loads(row[1] or '[]')))
-        if stored == wanted and (kept or row[2] == 'keep_forever'):
+        if whole_series:
+            try:
+                row_is_series = is_series_unit(Unit(row[3]))
+            except ValueError:
+                continue
+            if not row_is_series:
+                continue
+        elif row[3] != unit or stored != wanted:
+            continue
+        if kept or row[2] == 'keep_forever':
             moved.append(int(row[0]))
     for row_id in moved:
         conn.execute(

@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from almali_library_curator.detection.models import Candidate
+from almali_library_curator.detection.models import Candidate, Unit
 from almali_library_curator.detection.text import ReasonPart
 
 
@@ -22,6 +22,16 @@ class ProtectionKind(StrEnum):
     LIBRARY = "library"
     RATING = "rating"
     KEEP_FOREVER = "keep_forever"
+
+
+#: The units that name a part of a series (AUD-009): a keep on any of them
+#: protects the whole series. A movie or a version is not one of them.
+SERIES_UNITS: tuple[Unit, ...] = (Unit.SERIES, Unit.SEASONS)
+
+
+def is_series_unit(unit: Unit) -> bool:
+    """True when ``unit`` is one way to name a part of a series."""
+    return unit in SERIES_UNITS
 
 
 @dataclass(frozen=True)
