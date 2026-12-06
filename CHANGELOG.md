@@ -9,6 +9,37 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Fixed
+
+- The type badge of a **Duplicates** group and the state badge of a cancelled
+  **Leaving soon** row and of every **History** row no longer stretch across
+  the whole card: they sat directly in the card's text column, which is a flex
+  column, so the badge filled it. They now sit in the same `.card-badges` row
+  as every other card (#236 AUD-016).
+
+### Changed
+
+- Nine translation keys no template, view or test reads are gone from en, ca
+  and es: `app.tagline`, `connections.plex.title`, `connections.tested`, four
+  `health.*` labels (`status`, `version`, `schema_version`, `degraded`),
+  `item.imdb` and `item.rating`. Nothing changes on screen: no screen rendered
+  them (#236 AUD-016, #192).
+
+### Tests
+
+- A new guard fails when a catalog key is read by no template or code, so a
+  key added to the three catalogs without a screen behind it can no longer
+  pass unnoticed. Keys the source builds at run time are allowlisted one by
+  one with the expression that builds them, and a stale allowance fails too
+  (#236 AUD-016).
+- The browser layout check now measures **Duplicates**, **Leaving soon** and
+  **History** at 390 and 768 px in every language, not just the **Library**
+  screen, and fails when a badge fills its card's text column (#236 AUD-016).
+  A structural test pins the badge row of each of the three fixed cards.
+- The Library card module now pins the **Leaving soon** meta line and ratings
+  group, an empty library title, the Plex chip's accessible name in Catalan
+  and Spanish, and a rating that is not a number (#192 R3-1..R3-4).
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to

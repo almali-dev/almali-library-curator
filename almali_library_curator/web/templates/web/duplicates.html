@@ -14,7 +14,9 @@
        first copy, or the neutral placeholder when there is none. #}
     <div class="duplicate-head candidate-line">
       {{ poster(group.media_item_id, group.has_poster) }}
-      <h3 class="candidate-title candidate-line-text"{% if removable %} id="versions-{{ group.media_item_id }}-title"{% endif %}>{{ type_badge(group.item_type) }}<span class="duplicate-title">{{ group.title }}</span></h3>
+      {# S9 (#236): the type badge sits in a badge row, like every card: the
+         head is a flex column and would stretch it across the card. #}
+      <h3 class="candidate-title candidate-line-text"{% if removable %} id="versions-{{ group.media_item_id }}-title"{% endif %}><span class="card-badges">{{ type_badge(group.item_type) }}</span><span class="duplicate-title">{{ group.title }}</span></h3>
       {# #153: one link for the group, built from its first copy's item. #}
       {{ imdb_link(group.imdb_url, group.title, group.imdb_rating, group.tmdb_url, group.tmdb_rating) }}
     </div>

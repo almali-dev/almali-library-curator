@@ -223,7 +223,9 @@
           <div class="candidate-description candidate-line">
             {{ poster(item.media_item_id, item.has_poster) }}
             <div class="candidate-line-text">
-              {{ state_badge('cancelled') }}
+              {# S9 (#236): the state badge sits in a badge row, like every card:
+                 the text column is a flex column and would stretch it. #}
+              <div class="card-badges">{{ state_badge('cancelled') }}</div>
               <h3 class="candidate-title">{{ item.title }}{% if item.year %} <span class="candidate-year">({{ item.year }})</span>{% endif %}</h3>
               {{ imdb_link(item.imdb_url, item.title, item.imdb_rating, item.tmdb_url, item.tmdb_rating) }}
               {# #47: the view already rendered it in the reader's language. #}

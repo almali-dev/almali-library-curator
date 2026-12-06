@@ -6,6 +6,11 @@ Dona-li una volta al disseny." Chosen direction: A, "Todo bajo el título"
 (design/library-card/01-grouped-header.html). Under the title, one meta line
 names the library, the size and the disk; one Ratings group holds the Plex
 rating beside the IMDb and TMDB buttons; the reason follows.
+
+S9/S11 (#236 AUD-016, #192) extend the same module: every card that shares the
+meta line and the ratings group is pinned here (Leaving soon, R3-1), an empty
+library title is pinned as it is (R3-2), a badge never stretches across the
+card (S9), and a rating that is not a number is shown as it came (R3-4).
 """
 from __future__ import annotations
 
@@ -15,8 +20,10 @@ import re
 import pytest
 
 from almali_library_curator.i18n import load_catalogs, translate
-from lifecycle_helpers import seed_item, seed_library
-from test_imdb_links import GB, TITLE_PAGE, candidate_row, page, publish
+from almali_library_curator.web.format import human_size
+from lifecycle_helpers import MOVIE_SIZE, seed_item, seed_library
+from test_duplicates import seed_library_row, seed_movie, seed_version
+from test_imdb_links import GB, TITLE_PAGE, candidate_row, marked, page, publish
 
 TMDB_TENET = 'https://www.themoviedb.org/search?query=Tenet'
 
@@ -131,8 +138,6 @@ def test_the_plex_rating_sits_with_imdb_and_tmdb(app, conn, client):
     assert unescape(plex.group(1)) == translate('item.rating_plex', 'en').format(
         score='7.4', source='Plex')
     assert 'score-link--imdb' in group and 'score-link--tmdb' in group
-    # The old fact column no longer repeats the rating.
-    assert f"<dt>{translate('item.rating', 'en')}</dt>" not in fragment
 
 
 def test_an_unknown_plex_rating_shows_a_dash_and_says_so(app, conn, client):
@@ -167,3 +172,149 @@ def test_the_three_catalogs_share_the_card_keys():
     for locale in ('en', 'ca', 'es'):
         assert {'item.scores', 'item.rating_plex', 'item.rating_plex_none'} <= set(
             catalogs[locale]), locale
+
+
+# -- S11 (#192 R3-1): Leaving soon shares the meta line and the ratings group --
+
+def test_the_leaving_soon_card_has_the_same_meta_line_and_ratings_group(app, conn, client):
+    """R3-1: the #190 meta line and ratings group were never pinned here."""
+    marked(conn, app)  # Tenet, in the library "Movies", with no stored id
+
+    html = page(client, '/?tab=leaving_soon&lang=en')
+    [fragment] = re.findall(r'<article class="candidate-row card leaving-row".*?</article>',
+                            html, re.S)
+    meta = re.search(r'<dl class="candidate-facts card-meta">(.*?)</dl>', fragment, re.S).group(1)
+    labels = [unescape(label)
+              for label in re.findall(r'<dt class="visually-hidden">([^<]+)</dt>', meta)]
+    # #128: the disk appears only when the host filesystem is configured.
+    assert labels == [translate(key, 'en') for key in ('item.library', 'item.size')]
+    library = re.search(r'<dd class="card-library">(.*?)</dd>', meta, re.S)
+    assert library and words(library.group(1)) == 'Movies'
+    assert re.search(rf'<dd class="mono">{human_size(MOVIE_SIZE, "en")}</dd>', meta), meta
+
+    label, group = scores_group(fragment)
+    assert label == translate('item.scores', 'en')
+    # A Leaving soon card reads no Plex rating, so it shows no Plex chip: the
+    # IMDb and TMDB buttons stay.
+    assert 'score-badge--plex' not in group
+    assert 'score-link--imdb' in group and 'score-link--tmdb' in group
+
+
+@pytest.mark.parametrize('locale', ('ca', 'es'))
+def test_the_plex_chip_names_itself_in_every_language(app, conn, client, locale):
+    """R3-3: the accessible name was only pinned in English."""
+    fragment = card(app, conn, client, lang=locale)
+
+    _label, group = scores_group(fragment)
+    plex = re.search(r'<span class="score-badge score-badge--plex"[^>]*aria-label="([^"]*)"',
+                     group, re.S)
+    assert plex, group
+    assert unescape(plex.group(1)) == translate('item.rating_plex', locale).format(
+        score='7.4', source='Plex')
+
+
+def test_a_rating_that_is_not_a_number_is_shown_as_it_came(app, conn, client):
+    """R3-4: pins today's behaviour; formatting or refusing it is the owner's call."""
+    fragment = card(app, conn, client, rating='unrated', rating_source='Plex')
+
+    _label, group = scores_group(fragment)
+    plex = re.search(r'<span class="score-badge score-badge--plex"[^>]*aria-label="([^"]*)"[^>]*>'
+                     r'(.*?)</span>\s*</span>', group, re.S)
+    assert plex, group
+    assert words(plex.group(2)) == 'Plex unrated'
+    assert unescape(plex.group(1)) == translate('item.rating_plex', 'en').format(
+        score='unrated', source='Plex')
+
+
+# -- S11 (#192 R3-2): an empty library title adds no library entry ------------
+
+def test_an_empty_library_title_adds_no_library_entry(app, conn, client):
+    """R3-2: pinned as it is; a nameless library is not offered as a blank."""
+    library = seed_library(conn, '1', '')
+    item = seed_item(conn, library, '11', 'Tenet')
+    row = candidate_row(item, 'Tenet', 10 * GB)
+    row.update(imdb_url=TITLE_PAGE)
+    publish(conn, [row])
+
+    html = page(client, '/?tab=candidates&lang=en')
+    [fragment] = re.findall(r'<article class="candidate-row card"[^>]*>(.*?)</article>',
+                            html, re.S)
+    meta = re.search(r'<dl class="candidate-facts card-meta">(.*?)</dl>', fragment, re.S).group(1)
+
+    assert 'card-library' not in meta
+    labels = [unescape(label)
+              for label in re.findall(r'<dt class="visually-hidden">([^<]+)</dt>', meta)]
+    assert labels == [translate('item.size', 'en')]
+    assert '10 GB' in words(meta)
+
+
+# -- S9 (#236 AUD-016): a badge never stretches across its card ---------------
+
+#: `.candidate-line-text` is a column, so a badge that is its direct child is
+#: stretched to the whole width of the card. `.card-badges` is the row that
+#: every card puts its badges in: a div where the card allows one, a span
+#: inside a heading.
+BADGES = re.compile(r'<(?:div|span) class="card-badges">(.*?)</(?:div|span)>', re.S)
+
+
+def test_every_card_of_the_library_wraps_its_badges_in_a_row(app, conn, client):
+    fragment = card(app, conn, client)
+
+    [row] = BADGES.findall(fragment)
+    assert 'badge-type' in row
+    # The row opens the card's text column, so the badge never stretches and
+    # never shares a line with the title.
+    text_column = re.search(r'<div class="candidate-line-text">(.*)', fragment, re.S).group(1)
+    assert text_column.lstrip().startswith('<div class="card-badges">')
+
+
+def test_a_cancelled_leaving_soon_row_wraps_its_state_badge(app, conn, client):
+    engine, _item, request = marked(conn, app)
+    engine.keep_it(request)
+
+    html = page(client, '/?tab=leaving_soon&lang=en')
+    [card_html] = re.findall(r'<article class="candidate-row card cancelled-row".*?</article>',
+                             html, re.S)
+    [row] = BADGES.findall(card_html)
+
+    assert 'badge-state state-cancelled' in row
+    # The badge is not a direct child of the column any more.
+    assert not re.search(r'<div class="candidate-line-text">\s*<span class="badge',
+                         card_html)
+
+
+def test_a_duplicates_group_wraps_its_type_badge(app, conn, client):
+    movies = seed_library_row(conn, '1', 'Movies')
+    item = seed_movie(conn, movies, '11', 'Heat', tmdb_id=949)
+    seed_version(conn, item, 0, resolution='1080', video_codec='h264')
+    seed_version(conn, item, 1, resolution='4k', video_codec='hevc')
+
+    html = page(client, '/duplicates?lang=en')
+    [group] = re.findall(r'<article class="card duplicate-group">.*?</article>', html, re.S)
+    head = re.search(r'<h3 class="candidate-title candidate-line-text"[^>]*>(.*?)</h3>',
+                     group, re.S).group(1)
+
+    [row] = BADGES.findall(head)
+    assert 'badge-type' in row
+    assert 'duplicate-title' in head
+
+
+def test_a_history_row_wraps_its_state_badge(app, conn, client):
+    """S9: the History rows carry the same state badge and the same column."""
+    library = seed_library(conn, '1', 'Movies')
+    item = seed_item(conn, library, '11', 'Tenet')
+    conn.execute(
+        "INSERT INTO removal_events (media_item_id, outcome, title, unit, size_bytes,"
+        " freed_bytes, disk, reason, marked_by, occurred_at) VALUES"
+        " (?, 'cancelled', 'Tenet', 'movie', 100, NULL, 'disk3', 'Kept it', 'owner',"
+        " '2026-11-20T10:00:00+00:00')", (item,))
+    conn.commit()
+
+    html = page(client, '/history?lang=en')
+    [row_html] = re.findall(r'<article class="candidate-row card history-row">(.*?)</article>',
+                            html, re.S)
+    [row] = BADGES.findall(row_html)
+
+    assert 'badge-state state-cancelled' in row
+    assert not re.search(r'<div class="candidate-line-text">\s*<span class="badge',
+                         row_html)
