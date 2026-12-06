@@ -35,7 +35,7 @@ def as_rating(value: object) -> float | None:
         return None
     try:
         number = float(value)  # a stored text value, or a number
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(number) or not RATING_MIN <= number <= RATING_MAX:
         return None

@@ -121,7 +121,8 @@ def _rejection_logged(item: PlexMetadata, source: str, rejected: set | None) -> 
     return True
 
 
-def _score(value: object, source: str, item: PlexMetadata, rejected: set | None) -> float | None:
+def _score(value: object, source: str, item: PlexMetadata, rejected: set | None,
+           *, rounded: bool = True) -> float | None:
     """One score as the number the app shows, or nothing.
 
     A value that is not a finite number inside the score's scale is no score
@@ -129,7 +130,9 @@ def _score(value: object, source: str, item: PlexMetadata, rejected: set | None)
     shown, exactly as a missing one. The payload models refuse such a value
     already, so this is the guard for a payload built without them; the
     refusal is a debug line, never a warning the owner reads on every scan,
-    and at most one per item and source.
+    and at most one per item and source. IMDb and TMDB scores are stored to
+    one decimal as before; the Plex rating keeps what Plex sent
+    (``rounded=False``).
     """
     rating = as_rating(value)
     if rating is None:
@@ -138,7 +141,7 @@ def _score(value: object, source: str, item: PlexMetadata, rejected: set | None)
                          extra={"rating_key": item.ratingKey, "source": source,
                                 "value": repr(value)})
         return None
-    return round(rating, 1)
+    return round(rating, 1) if rounded else rating
 
 
 def plex_scores(item: PlexMetadata,
@@ -178,8 +181,9 @@ def plex_rating(item: PlexMetadata, rating_source: str,
     as a missing rating; ``rejected`` is the run's record of what it already
     reported.
     """
-    critic = _score(item.rating, "plex", item, rejected)
-    audience = _score(item.audienceRating, "plex_audience", item, rejected)
+    critic = _score(item.rating, "plex", item, rejected, rounded=False)
+    audience = _score(item.audienceRating, "plex_audience", item, rejected,
+                      rounded=False)
     if rating_source == "audience":
         if audience is not None:
             return audience, "plex_audience"

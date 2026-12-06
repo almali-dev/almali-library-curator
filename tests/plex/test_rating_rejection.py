@@ -286,3 +286,19 @@ def test_the_sync_reports_a_refused_score_once_per_item_and_source(caplog):
                 if record.getMessage() == "plex_rating_rejected"]
     assert sorted(reported) == ["plex", "plex_audience"]
     assert all(record.levelno == logging.DEBUG for record in caplog.records)
+
+
+def test_the_plex_rating_keeps_every_decimal_plex_sent():
+    """Only IMDb and TMDB were rounded before #192; the Plex rating never was."""
+    item = PlexMetadata.model_validate(
+        {"ratingKey": "1", "title": "T", "rating": 7.34, "audienceRating": 7.36})
+    assert plex_rating(item, "critic") == (7.34, "plex")
+    assert plex_rating(item, "audience") == (7.36, "plex_audience")
+    assert plex_rating(item, "highest") == (7.36, "plex_audience")
+
+
+def test_a_number_too_large_for_a_float_is_no_rating():
+    from almali_library_curator.ratings import as_rating
+
+    assert as_rating(10**400) is None
+    assert as_rating("1" + "0" * 400) is None
