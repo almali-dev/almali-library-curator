@@ -69,6 +69,7 @@ class FakeTautulliDataset:
         self.users: list[dict] = []
         self.history: list[dict] = []
         self.failures: dict[str, list[int]] = {}
+        self.call_failures: dict[str, dict[int, int]] = {}
         self.always_fail: dict[str, int] = {}
         self.redirects: dict[str, str] = {}
         self.command_errors: dict[str, str] = {}
@@ -78,6 +79,14 @@ class FakeTautulliDataset:
 
     def fail_always(self, cmd: str, status: int = 503) -> None:
         self.always_fail[cmd] = status
+
+    def fail_on_call(self, cmd: str, call: int, status: int = 503) -> None:
+        """Fail exactly the ``call``-th request of ``cmd``, counted from 1.
+
+        A retried page calls the command again with a higher number, so a
+        failure of one later page can be pinned without failing the first.
+        """
+        self.call_failures.setdefault(cmd, {})[call] = status
 
     def fail_command(self, cmd: str, message: str) -> None:
         """Tautulli answers HTTP 200 with result "error" for bad parameters."""
@@ -195,6 +204,13 @@ class FakeTautulliServer:
         queued = self.dataset.failures.get(cmd)
         if queued:
             return queued.pop(0)
+        by_call = self.dataset.call_failures.get(cmd or "")
+        if by_call:
+            # The request being answered is already recorded, so the number
+            # of recorded requests counts the calls made so far.
+            status = by_call.get(len(self.requests_for(cmd or "")))
+            if status is not None:
+                return status
         return self.dataset.always_fail.get(cmd)
 
     def _paged_history(self, query: dict) -> dict:
