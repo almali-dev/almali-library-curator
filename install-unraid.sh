@@ -3,8 +3,11 @@
 # Almali Library Curator for Plex — installer for Unraid (T13, S8).
 #
 # What it does, in this order:
-#   1. verifies its own download checksum when an install-unraid.sh.sha256
-#      file sits next to it (the published curl + sha256sum flow);
+#   1. verifies its own download checksum. A piped run (`curl … | bash`,
+#      `bash < install-unraid.sh`) has no script file on disk, so nothing can
+#      be checked against the published checksum: that form is refused (#236).
+#      A downloaded script with an install-unraid.sh.sha256 file next to it
+#      (the documented curl + sha256sum flow) is verified again;
 #   2. asks for the app data directory, the media share, the optional
 #      /unraid/mnt mount, the web port, PUID/PGID, the timezone and the
 #      owner login;
@@ -128,7 +131,24 @@ LABEL_MANAGED="ai.almali-dev.managed"
 LABEL_ATTEMPT="ai.almali-dev.install-attempt"
 
 NONINTERACTIVE_VARIABLE="ALC_INSTALL_NONINTERACTIVE"
-SCRIPT_PATH="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/$(basename -- "${BASH_SOURCE[0]}")"
+# Where this script is, when bash was given a file. A run from a stream
+# (`curl … | bash`, `bash < install-unraid.sh`, `bash -c "$(…)"`) has no
+# script file on disk, so no checksum can sit next to it and there is nothing
+# to hash: SCRIPT_PATH stays empty and verify_own_checksum refuses the run
+# (#236, S4). BASH_SOURCE is read with a default because `set -u` would
+# otherwise stop the run with "BASH_SOURCE[0]: unbound variable", a message
+# no owner can act on.
+SCRIPT_SOURCE="${BASH_SOURCE[0]:-}"
+SCRIPT_PATH=""
+if [[ -n "$SCRIPT_SOURCE" && -f "$SCRIPT_SOURCE" ]]; then
+    SCRIPT_PATH="$(cd -- "$(dirname -- "$SCRIPT_SOURCE")" && pwd -P)/$(basename -- "$SCRIPT_SOURCE")"
+fi
+# A file descriptor is a regular file too (`bash /dev/stdin < install-unraid.sh`,
+# `bash /dev/fd/63`), but nothing named there is a download and no checksum can
+# sit next to it, so it is treated exactly like a pipe.
+case "$SCRIPT_PATH" in
+    /dev/*|/proc/*) SCRIPT_PATH="" ;;
+esac
 CHECKSUM_PATH="${SCRIPT_PATH}.sha256"
 
 setup_colors() {
@@ -360,10 +380,29 @@ sha256_of() {
     printf '%s' "$output"
 }
 
-# verify_own_checksum: refuse to run when the published checksum does not
-# match the downloaded script.
+# verify_own_checksum: refuse a run that cannot be checked against the
+# published install-unraid.sh.sha256, and refuse a downloaded script whose
+# checksum does not match.
 verify_own_checksum() {
     step "Verifying the download"
+    # S4 (#236): a piped run has no file on disk, so neither the checksum
+    # beside it nor a digest of the running bytes can be compared with the
+    # published one. This script creates a container as root, so it is refused
+    # instead of asking the owner to trust it.
+    if [[ -z "$SCRIPT_PATH" ]]; then
+        error "This installer was piped in (curl … | bash, bash < install-unraid.sh) instead of run from a downloaded file."
+        error "There is no install-unraid.sh on disk to compare with install-unraid.sh.sha256, so nothing proves the script that runs as root is the published one."
+        error "Download this release's script and checksum (tag v${DEFAULT_IMAGE_TAG}), verify them, and run that copy instead:"
+        error "  VERSION=${DEFAULT_IMAGE_TAG}"
+        error '  BASE="https://raw.githubusercontent.com/almali-dev/almali-library-curator/v${VERSION}"'
+        error '  curl -fsSLO "${BASE}/install-unraid.sh"'
+        error '  curl -fsSLO "${BASE}/install-unraid.sh.sha256"'
+        error "  sha256sum -c install-unraid.sh.sha256"
+        error "  bash install-unraid.sh"
+        error "The guide has those steps and the signature check: docs/UNRAID.md, 'Install with the script'."
+        error "Nothing was created."
+        exit 1
+    fi
     if [[ ! -f "$CHECKSUM_PATH" ]]; then
         warn "No $(basename -- "$CHECKSUM_PATH") next to this script; the download was not verified."
         warn "Download it with 'curl -fsSLO .../install-unraid.sh.sha256' and check it with 'sha256sum -c'."

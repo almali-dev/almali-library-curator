@@ -52,6 +52,14 @@ Each `sha256sum -c` prints the script name followed by `OK` when its download
 is intact. Stop here if either check fails. Return to this persistent directory
 when running the uninstaller or downloading updated scripts.
 
+Run the installer from that downloaded file. Piping it from the network
+(`curl … | bash`, or `bash < install-unraid.sh`) is refused before anything is
+created: a stream has no `install-unraid.sh` on disk, so neither the
+`install-unraid.sh.sha256` beside it nor a digest of the running bytes can be
+compared with the published checksum, and the installer is the one thing that
+runs as root. The refusal prints the download, verify and run commands above,
+pinned to the version of the script that refused.
+
 A checksum proves the download is intact, not who wrote it. The publish
 workflow signs the installer with the same keyless identity as the image and
 publishes the signature bundle next to the image in GHCR for that exact
@@ -87,7 +95,8 @@ bash install-unraid.sh
 ```
 
 The script verifies its own checksum again when an `install-unraid.sh.sha256`
-file sits next to it, then asks:
+file sits next to it. A downloaded copy without that file warns and continues.
+Then it asks:
 
 | Question | Default | Notes |
 | --- | --- | --- |
@@ -694,6 +703,7 @@ scheme in `X-Forwarded-Proto`.
 | No disk in the file rows | The optional `/unraid/mnt` mount and `ALC_UNRAID_ROOT` are not set |
 | Plex reports paths the app never sees | Set `ALC_PLEX_PATH_MAP=/data=/media,/tv=/media/tv`: absolute `source=target` pairs separated by commas. Empty means no mapping; malformed entries raise a visible `ValueError` on startup instead of being ignored |
 | The installer refuses to run | The checksum does not match: download it again and check it with `sha256sum -c` |
+| The installer refuses a piped run | `curl … \| bash` and `bash < install-unraid.sh` have no script file on disk, so `install-unraid.sh.sha256` cannot be checked: download both files and run `bash install-unraid.sh` (**Install with the script**). The refusal prints the commands |
 | Nothing is ever removed | The app starts in dry-run mode; turn real deletion on in **Settings** |
 | The pull answers denied, unauthorized or manifest unknown | The image package is private or this host is not signed in. The package is meant to be public (`docker pull ghcr.io/almali-dev/almali-library-curator:0.66.0` needs no login); the owner changes the visibility in **Package settings → Change visibility → Public**, or the host runs `docker login ghcr.io` with a token that has `read:packages`. Package visibility is separate from repository visibility |
 | The installer refuses the image | The signature could not be verified: the pinned `cosign` could not be downloaded or did not match the sha256 embedded in the script, or the image is not signed. `ALC_INSTALL_SKIP_SIGNATURE=1` skips the check on an air-gapped host, with a loud warning |

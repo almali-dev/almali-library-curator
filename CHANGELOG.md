@@ -9,6 +9,19 @@ While pre-1.0, every completed task bumps the minor version (see the
 
 ## [Unreleased]
 
+### Changed
+
+- The Unraid installer no longer runs from a stream: `curl … | bash` and
+  `bash < install-unraid.sh` are refused before anything is created, because a
+  pipe has no `install-unraid.sh` on disk to check against the published
+  `install-unraid.sh.sha256` (#236, AUD-011). The refusal replaces the raw
+  `BASH_SOURCE[0]: unbound variable` a piped run used to die with, and prints
+  the download, verify and run commands for the release it belongs to, pinned
+  to that release's tag. Downloading the script and its checksum and running
+  `bash install-unraid.sh` — the documented flow, including `--upgrade`, which
+  runs from the same directory — is unchanged, and a downloaded copy without a
+  checksum beside it still warns and continues.
+
 ## [0.66.0] - 2026-12-05
 
 Upgrade notes: no migration. `settings.json.bak` now appears next to

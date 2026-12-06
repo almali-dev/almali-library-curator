@@ -340,7 +340,10 @@ Unraid installer with `cosign sign-blob` and publishes its bundle as
 `ghcr.io/almali-dev/almali-library-curator:installer-<version>`; pre-1.0 has no
 GitHub Release, so the bundle is fetched with `docker create` and `docker cp` and
 checked with `cosign verify-blob` (see the
-[Unraid guide](docs/UNRAID.md#install-with-the-script)).
+[Unraid guide](docs/UNRAID.md#install-with-the-script)). Download the installer
+and its `.sha256`, check the checksum and run that copy: a piped
+`curl … | bash` is refused, because there is no file on disk to compare with
+the published checksum.
 
 ### Package visibility is an owner action
 
