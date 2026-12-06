@@ -50,8 +50,8 @@ Plex is the only required source; every other connection adds precision or an ac
 | --- | --- | --- | --- |
 | Plex Media Server | Yes | Libraries, items, seasons, file paths, sizes, per-user play history, collections, Home hubs | App cannot run |
 | Tautulli | No | Longer and more reliable per-user history | Plex history only |
-| Sonarr | No (needed to delete series) | Series status (continuing, ended, cancelled), deletion, unmonitor, import exclusion | Series are shown but cannot be removed |
-| Radarr | No (needed to delete movies) | Deletion, import exclusion | Movies are shown but cannot be removed |
+| Sonarr | No | Series status (continuing, ended, cancelled), deletion, unmonitor, import exclusion | Series and seasons are removed through Plex instead, with no unmonitor and no import exclusion |
+| Radarr | No | Deletion, unmonitor, import exclusion | Movies are removed through Plex instead, with no unmonitor and no import exclusion |
 | TMDB (API key) | No | Ratings and production status when Sonarr has none | Plex's own rating only |
 | Unraid host filesystem | No | Which array disk or pool holds each file, hardlink count | Size shown without disk; the card hides the disk field and freed space is marked as estimated |
 
@@ -112,10 +112,13 @@ The final check is the only path to deletion; a failed check, an undo or "Keep i
 2. **Marked.** The owner presses "Mark for removal". The grace period starts (default 14 days, range 3 to 60). Undo is possible until deletion.
 3. **Leaving soon.** The item is added to a Plex collection named "Leaving soon" (name configurable), promoted to every user's Home. The collection is created if missing and only ever holds marked items.
 4. **Final re-check** on the last day. The item is kept, and leaves the collection, if any of these is true:
+   - its library is no longer in the curated scope. This is checked first, so nothing outside the scope is ever deleted;
    - it no longer matches its category;
    - it became protected;
    - any user played any part of it after it was marked. The reason is shown in Leaving soon ("Removal cancelled: Marc started watching on 30 October").
-5. **Deleted.** Through Sonarr (series or the exact seasons) or Radarr (movie), with files. In the same step the item is unmonitored and added to the import exclusion list so it is not downloaded again. The item leaves the collection.
+
+   A complete Plex read that finds the whole scope already gone closes the removal before its due date, as `already_gone`: it is recorded as a cancellation, never as a verified file deletion, and nothing is sent anywhere.
+5. **Deleted.** Through Sonarr (series or the exact seasons) or Radarr (movie), with files. On that route the item is unmonitored and added to the import exclusion list in the same step so it is not downloaded again; a season removal unmonitors exactly the marked seasons and adds no exclusion, because the series stays. Without Sonarr or Radarr, or with its deletion switch off in **Settings**, the same scope is deleted through Plex itself, one Plex item per episode for a series or for seasons: no unmonitor and no import exclusion, so a configured arr can download the item again later. The item leaves the collection.
 6. **Recorded.** History keeps title, unit, size, disk, date, reason and who marked it. Freed space is the sum of files whose last link was removed; hardlinked files are counted only when every link is gone.
 
 **Failure rules**
@@ -180,7 +183,7 @@ Shipped the same way as Plex Smart Cache: one Docker image on GHCR, an Unraid in
 
 | Container path | Host default | Mode | Why |
 | --- | --- | --- | --- |
-| `/config` | `/mnt/user/appdata/almali-library-curator` | rw | Settings, database, logs, backups |
+| `/config` | `/mnt/user/appdata/almali-library-curator` | rw | Settings, secrets, database, pre-migration backups and the Plex client identifier; logs go to the container output |
 | `/media` | The media share | ro | File sizes and hardlink counts; deletion goes through Sonarr/Radarr, so no write access is needed |
 | `/unraid/mnt` | `/mnt` | ro, optional | Which array disk or pool holds each file |
 

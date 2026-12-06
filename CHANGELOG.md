@@ -36,6 +36,35 @@ Upgrade notes: no migration, no behaviour change.
 - A guard test reads the package and fails when a module outside
   `lifecycle/engine.py` calls a `_`-prefixed method of the engine, so the next
   shared method is made public instead of leaking (#236, AUD-014).
+### Fixed
+
+- `ALC_GRACE_DAYS` and `ALC_MINIMUM_RATING` are checked against their range
+  when the app loads them, so an out-of-range value stops the start with an
+  error naming the variable instead of running with a grace period or a
+  rating protection that the Settings form would refuse: 3–60 days, the
+  lifecycle engine's own rule, and 0–10, the finite range the form already
+  enforces. An unparsable value is still refused the same way, and a refused
+  value creates no settings file and changes no stored one (#236).
+- README documents every variable the loader reads: `ALC_DATABASE_PATH`,
+  `ALC_PLEX_TIMEOUT_SECONDS`, `ALC_PLEX_PAGE_SIZE` and `ALC_TMDB_BASE_URL`
+  were missing, `ALC_MINIMUM_RATING` now states its range, and the table says
+  that an unparsable or out-of-range value stops the start rather than being
+  clamped (#236).
+
+### Changed
+
+- The requirements no longer drift from the code: items are removable without
+  Sonarr or Radarr (the removal falls back to Plex, without an unmonitor or
+  an import exclusion), a season removal adds no import exclusion, the final
+  check names the curated-scope exit and the `already_gone` cancellation, and
+  `/config` no longer claims to hold the logs (#236).
+
+### Tests
+
+- A test pins README's variable table against the loader's `_ENV_OVERRIDES`
+  in both directions, and the loaded ranges are pinned to the lifecycle
+  engine's grace rule and to the Settings form's rating range, so the loader
+  and the form cannot accept different values (#236).
 
 ## [0.66.0] - 2026-12-05
 

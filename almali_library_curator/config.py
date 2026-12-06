@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import tempfile
@@ -69,6 +70,14 @@ SERVICE_ENVIRONMENT_FIELDS = {
 # #128 S2: the numbers the app can show, in the order the setting names them.
 RATING_SOURCES = ("critic", "audience", "highest")
 RATING_SOURCE_DEFAULT = "critic"
+
+# S5 (#236): the range the Settings form enforces for the minimum rating
+# (``web/forms.py``, the ``rating`` parser), checked here too, so an
+# environment value can never start the app with a protection the screen
+# does not offer. Grace days reuse the lifecycle engine's own rule instead of
+# a second copy of the numbers.
+MINIMUM_RATING_MIN = 0.0
+MINIMUM_RATING_MAX = 10.0
 
 # Plex token origin, as ``Settings.plex_token_status`` reports it.
 PLEX_TOKEN_NONE = "none"
@@ -230,6 +239,32 @@ ENV_VARIABLES: dict[str, str] = {
 
 def _parse_bool(raw: str) -> bool:
     return raw.strip().lower() in _TRUE_VALUES
+
+
+def _grace_days(raw: str) -> int:
+    """S5 (#236): the environment path is checked like the Settings form."""
+    # Imported here because the lifecycle engine imports this module.
+    from almali_library_curator.lifecycle.engine import MAX_GRACE_DAYS, MIN_GRACE_DAYS
+
+    value = int(raw)
+    if not MIN_GRACE_DAYS <= value <= MAX_GRACE_DAYS:
+        raise ValueError(
+            f"grace_days (ALC_GRACE_DAYS) must be between {MIN_GRACE_DAYS} "
+            f"and {MAX_GRACE_DAYS}, got {value}"
+        )
+    return value
+
+
+def _minimum_rating(raw: str) -> float:
+    """S5 (#236): finite and inside the range the Settings form accepts."""
+    value = float(raw)
+    if not math.isfinite(value) or not MINIMUM_RATING_MIN <= value <= MINIMUM_RATING_MAX:
+        raise ValueError(
+            "minimum_rating (ALC_MINIMUM_RATING) must be a finite number "
+            f"between {MINIMUM_RATING_MIN:g} and {MINIMUM_RATING_MAX:g}, "
+            f"got {raw.strip()}"
+        )
+    return value
 
 
 def _validated_locale(value: Any) -> str:
@@ -438,6 +473,13 @@ def _env_overrides(env: Mapping[str, str]) -> dict[str, Any]:
                     + ", ".join(RATING_SOURCES)
                 )
             overrides[name] = raw
+        elif name == "grace_days":
+            # S5 (#236): an out-of-range value is refused here, exactly as an
+            # unparsable one already is, instead of starting the app with a
+            # grace period the Settings form would reject.
+            overrides[name] = _grace_days(raw)
+        elif name == "minimum_rating":
+            overrides[name] = _minimum_rating(raw)
         elif kind is int:
             overrides[name] = int(raw)
         elif kind is float:
@@ -509,6 +551,11 @@ def load_settings(
     empty. An unreadable store never raises: the token is empty and
     ``plex_token_status`` is ``unreadable`` (S12 rule 9). A blank
     ``ALC_PLEX_BASE_URL`` or ``ALC_PLEX_TOKEN`` counts as unset.
+
+    S5 (#236): an env value that cannot be parsed, or that is outside its
+    documented range (``ALC_GRACE_DAYS`` 3 to 60, ``ALC_MINIMUM_RATING`` 0 to
+    10), raises ``ValueError`` here, before the defaults file is created or a
+    stored one changes.
     """
     environment = os.environ if env is None else env
     directory = Path(
