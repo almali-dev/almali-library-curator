@@ -124,6 +124,15 @@ see the entry below before upgrading a small host.
   `bash install-unraid.sh` — the documented flow, including `--upgrade`, which
   runs from the same directory — is unchanged, and a downloaded copy without a
   checksum beside it still warns and continues.
+### Added
+
+- The Unraid guide documents how to restore one of the app's automatic
+  pre-migration database copies: stop the container, copy the chosen file
+  from `backups/` over the database, delete the `-wal`/`-shm` sidecars, start
+  the container again, then check `application_started` in `docker logs` and
+  `/healthz` (#236). A smoke test takes such a copy with the app's own code,
+  restores it that way and reopens it, including the case where the rows were
+  still only in the `-wal` file (#236).
 
 ## [0.66.0] - 2026-12-05
 

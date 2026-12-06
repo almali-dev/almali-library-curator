@@ -243,7 +243,7 @@ run in one process. Open `http://<host>:17540/setup`, sign in and connect Plex.
 
 | Container path | Mode | Purpose |
 | --- | --- | --- |
-| `/config` | rw | Settings, database, secrets and pre-migration backups (`ALC_CONFIG_DIR`); logs go to the container output |
+| `/config` | rw | Settings, database, secrets and pre-migration backups (`ALC_CONFIG_DIR`; restoring one is in the [Unraid guide](docs/UNRAID.md#restoring-one-automatic-database-backup)); logs go to the container output |
 | `/media` | ro | File sizes and hardlink counts; the app never writes media |
 | `/unraid/mnt` | ro, optional | Which array disk or pool holds each file; set `ALC_UNRAID_ROOT=/unraid/mnt` with it |
 

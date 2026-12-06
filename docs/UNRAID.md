@@ -579,6 +579,10 @@ data archive automatically. For a manual backup (also for a template install):
    live outside the app data directory, so neither this manual archive nor
    the automatic archive of an upgrade contains them.
 
+This archive excludes `./backups`, the app's own pre-migration database
+copies; see [Restoring one automatic database
+backup](#restoring-one-automatic-database-backup) to use one of those.
+
 **Restore or downgrade:** never open a migrated database with an older image.
 Stop the container, preserve the failed app data directory separately, and
 restore a matching **pre-upgrade** archive into an empty directory at the
@@ -597,7 +601,82 @@ verifies that image and makes another backup before replacement. For a
 template installation, select the matching image tag
 in the Docker UI before starting. Verify health and the settings/history before
 allowing real deletion. Restoring the encryption keys with the database is
-required to recover stored credentials.
+required to recover stored credentials. When the upgrade only migrated the
+database, undoing it takes no archive at all: [Restoring one automatic
+database backup](#restoring-one-automatic-database-backup).
+
+### Restoring one automatic database backup
+
+The app keeps its own small history of database copies, independent of the
+archives above. Before it applies a migration it copies the database into
+`backups/` next to it (`/config/backups` inside the container with the
+default paths, so `ALC_DATABASE_PATH` moves the copies with the database).
+One copy is made per start that has a migration pending (several pending
+migrations still make one copy, since it is taken before any of them runs),
+named `almali-library-curator-<UTC timestamp>.db` (for example
+`almali-library-curator-20261205T041500Z.db`), owner-only (`0600`). The names
+sort from oldest to newest, and only the **five** most recent copies are
+kept: each new one deletes the oldest beyond five.
+
+These copies exist only where a migration was pending. A fresh install has
+none and an upgrade that changes no schema adds none, so a database migrated
+by several releases has one copy per release that migrated it. They hold
+only the database: the settings, `secret_key`, `secrets.key` and
+`secrets.json` are not replaced by a restore, so stored credentials and
+options keep working. Each copy is written through SQLite's own backup API,
+not as a file copy, so rows still sitting in the `-wal` file travel with it,
+and each one is a single complete database file with no `-wal`/`-shm` of its
+own (rows committed after it was taken are not in it). The pre-upgrade
+archive above excludes `./backups`, and a restore from one of these copies
+is **not** a substitute for it: copy any file you may need off the server
+before the next upgrade prunes it.
+
+To restore one of them:
+
+1. Stop the container in the Unraid Docker UI and wait until it is stopped.
+   Never replace the database of a running container.
+2. List the copies (oldest first) and put the chosen one aside:
+
+   ```bash
+   ls -l /mnt/user/appdata/almali-library-curator/backups/
+   cp -a /mnt/user/appdata/almali-library-curator/backups/almali-library-curator-20261205T041500Z.db \
+     /mnt/user/appdata/curator-restore.db
+   ```
+
+3. Copy it over the database and delete the SQLite sidecars. The `-wal` and
+   `-shm` files describe the database that was just replaced; left in place
+   they would be replayed into the restored copy and damage it:
+
+   ```bash
+   cp -a /mnt/user/appdata/curator-restore.db \
+     /mnt/user/appdata/almali-library-curator/almali-library-curator.db
+   rm -f /mnt/user/appdata/almali-library-curator/almali-library-curator.db-wal \
+         /mnt/user/appdata/almali-library-curator/almali-library-curator.db-shm
+   ```
+
+   Keep the file's ownership. The app restricts the database and its sidecars
+   to its owner (`0600`) again on the next start. When
+   `ALC_DATABASE_PATH` points somewhere else, use that path and the
+   `backups/` directory beside it instead of the default ones.
+
+4. Start the container. The copy was taken **before** a migration, so the
+   app migrates the restored database on this start and takes another copy of
+   it first (that copy is a second entry in `backups/`, not a second
+   database).
+
+Check that it worked. In `docker logs` the start line `application_started`
+carries `"schema_version"` for the image you started; then `/healthz` must
+answer `200` with `"status": "ok"`, and `"ready": true` once Plex is
+connected and the login exists (`"missing"` names whatever is still absent;
+an unavailable or unreadable database answers `503` with
+`"status": "degraded"`). Sign in and compare the Library, History and
+Leaving soon screens with what you expect, and allow real deletion again only
+after that.
+
+Everything recorded after the copied backup was taken is gone: that is the
+point of the restore. A copy made by a **newer** image cannot be opened by an
+older one, and the app refuses to start rather than write to it; restore the
+archive of the release that is running instead.
 
 ## Uninstall
 
