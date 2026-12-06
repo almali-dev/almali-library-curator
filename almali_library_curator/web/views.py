@@ -707,7 +707,7 @@ def _decoded_requests(engine, rows):
     requests = []
     for row in rows:
         try:
-            requests.append(engine._to_request(row))
+            requests.append(engine.to_request(row))
         except Exception:
             logger.warning('web_request_unreadable', extra={'request_id': row['id']})
             requests.append(None)

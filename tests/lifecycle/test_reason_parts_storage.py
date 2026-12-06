@@ -120,7 +120,7 @@ def test_a_started_watching_cancel_stores_raw_params_and_its_reason_part(conn):
         }
     ]
     # The model reads the stored parameters back as raw values.
-    reloaded = engine._request_by_id(request.id)
+    reloaded = engine.request_by_id(request.id)
     assert reloaded.cancel_params == {
         "name": "Marc",
         "date": played_at.isoformat(),
