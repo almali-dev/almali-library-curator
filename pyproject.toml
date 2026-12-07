@@ -29,7 +29,7 @@ dev = [
     "pyright==1.1.414",
 ]
 browser = [
-    "playwright==1.65.2",
+    "playwright==1.65.3",
 ]
 
 [tool.setuptools.packages.find]
