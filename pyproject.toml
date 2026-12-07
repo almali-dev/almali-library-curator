@@ -16,7 +16,7 @@ dependencies = [
     "requests>=2.33,<3",
     "pydantic>=2.12,<3",
     "psutil>=7.2,<8",
-    "cryptography>=46,<51",
+    "cryptography>=46,<52",
 ]
 
 [project.optional-dependencies]
