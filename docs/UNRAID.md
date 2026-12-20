@@ -102,12 +102,6 @@ Then it asks:
 | --- | --- | --- |
 | App data directory | `/mnt/user/appdata/almali-library-curator` | Settings, database, secrets, backups and the poster cache |
 | Media share (read-only) | `/mnt/user/media` | Must exist, and it is mounted read-only |
-
-Both path answers must be absolute and must not contain `:` or `,`. Docker
-splits a bind (`-v SRC:DST[:MODE]`) and the options of a `--mount` on those
-characters, so such a path would attach the wrong directory to `/config` or
-`/media`; the installer refuses it instead of starting a container with the
-wrong mounts.
 | Mount `/mnt` as `/unraid/mnt`? | no | Optional; it answers which array disk holds each file |
 | Web UI port | `17540` | The container always listens on 17540 |
 | Bind address | `0.0.0.0` | The address the web port is published on; `127.0.0.1` keeps it private |
@@ -115,6 +109,12 @@ wrong mounts.
 | Timezone | `Etc/UTC` | The time of the daily scan |
 | Owner user name | `admin` | The one login of the app; line breaks are refused |
 | Owner password | *(no default)* | Read silently, confirmed, never echoed |
+
+Both path answers must be absolute and must not contain `:` or `,`. Docker
+splits a bind (`-v SRC:DST[:MODE]`) and the options of a `--mount` on those
+characters, so such a path would attach the wrong directory to `/config` or
+`/media`; the installer refuses it instead of starting a container with the
+wrong mounts.
 
 The password is never passed on a command line, so it never appears in
 `ps`, and it is never written to a log. It goes into its own owner-only (0600)
@@ -727,7 +727,8 @@ the cleanup once the name is free. A failed installation
 leaves the same manifest, marked `"start_verified": false`, so the uninstaller
 removes it too, unless the run rolled itself back and left no manifest at
 all. It then asks whether the app data
-directory (settings, database, logs) may be deleted; the default is to
+directory may be deleted (settings, database, secrets, backups and the poster
+cache; the prompt still says "logs", but the app's logs go to `docker logs`); the default is to
 **keep** it. An unattended run (`ALC_UNINSTALL_NONINTERACTIVE=1` or `-y`)
 never asks and always keeps it.
 

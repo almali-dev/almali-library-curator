@@ -83,7 +83,11 @@ every result shown in place with its reason, size, disk and rating.
   Both scores come only from what Plex sends: the library listing, or the
   item's own metadata when the listing lacks a score. Plex rates series with
   TMDB and offers no other source for them, so a series often has only the
-  TMDB score. They fill on the next scans.
+  TMDB score. They fill on the next scans. A rating or score that is not a
+  finite number on the 0–10 scale (`N/A`, an empty value, a number above 10)
+  is refused and counts as no rating at all: the card shows a dash, the
+  rating and score orders put it with the unknowns, and it never protects
+  an item.
 - **Safe by default**: a fresh install runs in dry-run mode and only reports
   what would happen; a global kill switch stops every deletion at once. Every
   Library tab says which of the two is active. The actions that arm a deletion
@@ -315,10 +319,11 @@ blocking any other form.
 
 ## Releases
 
-Release code belongs on `main`: maintainers must merge the reviewed release
-branch there and protect `main` before cutting a tag. CI also runs on the
-current `feature/almali-library-curator-v1` release branch, version tags and pull
-requests. Publishing calls that same reusable CI workflow and waits for all
+Release code belongs on `main`: maintainers merge the reviewed branch there
+before cutting a tag. `main` is protected (required CI checks, no force-push or
+deletion) and `v*` tags are protected by a repository ruleset. CI runs on pushes
+to `main`, version tags and pull requests (the workflow still lists the former
+`feature/almali-library-curator-v1` release branch as a push trigger). Publishing calls that same reusable CI workflow and waits for all
 Python 3.11/3.12/3.13/3.14 tests, the locked-runtime `pip-audit` check, and a Docker
 build-and-boot test (`ALC_DOCKER_TESTS=1`). Runtime and build dependencies come
 from the committed hash-pinned locks; test/audit tools are installed separately.
@@ -656,6 +661,13 @@ invalid, and the recovery is to fix the hash, or to remove the variable so
 the plain `ALC_AUTH_PASSWORD` (or the `ALC_AUTH_PASSWORD_FILE` file) is used,
 then restart the container. No hash or password value is ever shown.
 
+New password hashes use scrypt with N=2^17, r=8, p=1 (the OWASP
+recommendation), the same parameters as the command above. Checking one costs
+about 128 MiB of memory and 0.25 s in the single app process, once at start
+and on every sign-in attempt, so leave that much headroom on a small host. A
+stored hash with other `scrypt:N:r:p` parameters, including Werkzeug's older
+default, keeps working and is never rewritten.
+
 A plain password shorter than 8 characters (the minimum the Unraid installer
 asks for) is reported at start but never refused, so an existing installation
 keeps working. The Unraid installer writes the password to
@@ -774,12 +786,14 @@ ALC_AUTH_USER=admin ALC_AUTH_PASSWORD=admin \
 ```
 
 `tests/web/test_browser_layout.py` opens every screen at 320 px wide in headless
-Chromium and measures the page width and the 44 × 44 px touch targets. It uses
+Chromium and measures the page width and the 44 × 44 px touch targets; the
+Duplicates, Leaving soon and History screens are also checked at 390 and 768 px,
+where no badge may fill its card's text column. It uses
 Playwright when the Python environment already provides it with its Chromium,
 and skips otherwise; it is not a project dependency.
 
 The requirements live in
-[`docs/Almali-Library-Curator-for-Plex.md`](docs/Almali-Library-Curator-for-Plex.md)
+[`docs/Almali-Library-Curator-for-Plex.md`](docs/Almali-Library-Curator-for-Plex.md).
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Part of Almali
