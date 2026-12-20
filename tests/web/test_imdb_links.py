@@ -33,6 +33,16 @@ from almali_library_curator.scan.snapshot import candidate_snapshot
 NOW = datetime(2026, 11, 20, 6, 0, tzinfo=timezone.utc)
 GB = 1_000_000_000
 
+
+def wall_clock():
+    """The real time, for the engine that marks and cancels Leaving soon rows.
+
+    The page lists the cancellations of the last 30 days by the wall clock, so
+    a cancellation stamped with the frozen ``NOW`` drops off the page once the
+    real date passes ``NOW`` + 30 days (it did on 2026-12-20).
+    """
+    return datetime.now(timezone.utc)
+
 IMDB_ID = 'tt1375666'
 TITLE_PAGE = f'https://www.imdb.com/title/{IMDB_ID}/'
 TENET_SEARCH = 'https://www.imdb.com/find/?q=Tenet+2020&s=tt'
@@ -155,7 +165,7 @@ def marked(conn, app, *, title='Tenet', unit=Unit.MOVIE, seasons=(), series=Fals
     library = seed_library(conn, '1', 'Shows' if series else 'Movies',
                            section_type='show' if series else 'movie')
     item = seed_item(conn, library, '11', title, item_type='series' if series else 'movie')
-    engine = LifecycleEngine(conn, settings=app.config['SETTINGS'], clock=lambda: NOW)
+    engine = LifecycleEngine(conn, settings=app.config['SETTINGS'], clock=wall_clock)
     return engine, item, engine.mark_for_removal(
         make_candidate(item, '11', title, unit=unit, seasons=seasons))
 

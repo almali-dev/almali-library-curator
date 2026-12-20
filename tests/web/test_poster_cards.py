@@ -29,6 +29,16 @@ ROOT = Path(__file__).resolve().parents[2] / 'almali_library_curator'
 NOW = datetime(2026, 11, 20, 6, 0, tzinfo=timezone.utc)
 GB = 1_000_000_000
 
+
+def wall_clock():
+    """The real time, for the engine that marks and cancels Leaving soon rows.
+
+    The page lists the cancellations of the last 30 days by the wall clock, so
+    a cancellation stamped with the frozen ``NOW`` drops off the page once the
+    real date passes ``NOW`` + 30 days (it did on 2026-12-20).
+    """
+    return datetime.now(timezone.utc)
+
 MOVIE_THUMB = "/library/metadata/11/thumb/1700000000"
 SERIES_THUMB = "/library/metadata/200/thumb/1700000001"
 UNSAFE_THUMB = "https://evil.example/x.jpg"
@@ -208,7 +218,7 @@ def marked(conn, app):
     library = seed_library(conn, '1', 'Movies')
     item = seed_item(conn, library, '11', 'Tenet')
     set_thumb(conn, item, MOVIE_THUMB)
-    engine = LifecycleEngine(conn, settings=app.config['SETTINGS'], clock=lambda: NOW)
+    engine = LifecycleEngine(conn, settings=app.config['SETTINGS'], clock=wall_clock)
     return engine, item, engine.mark_for_removal(make_candidate(item, '11', 'Tenet'))
 
 
