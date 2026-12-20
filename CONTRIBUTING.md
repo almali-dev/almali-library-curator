@@ -109,6 +109,24 @@ ALC_LOCK_TESTS=1 python -m pytest tests/packaging/test_dependency_hashes.py
 Publishing reuses this workflow, so no image is built or pushed before those
 lock tests pass.
 
+### Scan performance harness
+
+The 1.0.0 gate in [docs/ROADMAP.md](docs/ROADMAP.md) asks for a scan of
+5,000 movies and 300 series in under five minutes. `tests/perf` builds that
+library (with seasons, episodes and a play history) on the fake Plex server
+and runs the real scan path, `ScanRunner(settings).run("manual")`, with the
+production defaults. It is the cold first scan: the sync also reads up to
+3,000 items' metadata for their scores, at the default 20 requests per
+second, so most of its time is that throttle. It takes about three minutes,
+so it is opt-in and the default suite skips it:
+
+```bash
+ALC_PERF_TESTS=1 python -m pytest -s tests/perf
+```
+
+`-s` prints the measured time and the library size. The test fails when the
+scan does not finish, or takes 300 s or more.
+
 ### Lint roadmap
 
 `F` and `B` were added in one step: they are correctness rules, and a fix is a
