@@ -115,7 +115,7 @@ def test_image_resolves_the_s11_major_versions():
     assert pins["requests"] == ">=2.33,<3"
     assert pins["pydantic"] == ">=2.12,<3"
     assert pins["psutil"] == ">=7.2,<8"
-    assert pins["cryptography"] == ">=46,<51"
+    assert pins["cryptography"] == ">=46,<52"
     runs = [args for key, args in _instructions(_text(DOCKERFILE)) if key == "RUN"]
     pip_runs = [args for args in runs if "pip " in args]
     assert pip_runs, pip_runs

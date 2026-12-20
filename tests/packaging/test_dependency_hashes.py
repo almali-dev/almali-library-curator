@@ -375,7 +375,7 @@ def test_the_lock_and_the_package_declare_the_same_bounds():
         "requests": ("2.33", "3"),
         "pydantic": ("2.12", "3"),
         "psutil": ("7.2", "8"),
-        "cryptography": ("46", "51"),
+        "cryptography": ("46", "52"),
     }
     declared = _declared_dependencies()
     for name, (floor, cap) in caps.items():
