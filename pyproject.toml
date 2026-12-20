@@ -64,6 +64,9 @@ select = ["E4", "E9", "F", "B"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
+markers = [
+    "perf: opt-in performance harness, runs only with ALC_PERF_TESTS=1 (tests/perf)",
+]
 
 # CI passes --cov on the command line and reports it; nothing fails on it yet.
 [tool.coverage.run]
