@@ -10,7 +10,7 @@
 # to docker/build-requirements.lock, so CI tests the runtime the image ships.
 pytest==9.2.0
 pytest-cov==7.1.0
-PyYAML==6.0.4
+PyYAML==6.0.5
 pytest-xdist==3.8.0
 ruff==0.17.6
 pyright==1.1.414
